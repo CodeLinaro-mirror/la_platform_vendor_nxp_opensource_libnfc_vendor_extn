@@ -16,14 +16,21 @@
  *
  **/
 
+//Important Do Not change the order of DefaultEventHandler.h it leads to build failure*
+//The order is crtical for correct copilation
+
 #include "DefaultEventHandler.h"
 #include "NfcExtensionApi.h"
+#include "LxDebugHandler.h"
 #include "MposHandler.h"
+#include "NciCommandBuilder.h"
 #include "NfcExtensionConstants.h"
 #include "NfcExtensionController.h"
+#include "NfcFirmwareInfo.h"
 #include "PlatformAbstractionLayer.h"
 #include "ProprietaryExtn.h"
 #include "QTagHandler.h"
+#include "SrdHandler.h"
 #include "TransitConfigHandler.h"
 #include <phNxpLog.h>
 #include <stdint.h>
@@ -38,7 +45,7 @@ VendorExtnCb *mVendorExtnCb;
 #define NXP_EN_SN300U 1
 #define NXP_EN_SN330U 1
 #define NFC_NXP_MW_ANDROID_VER (16U)  /* Android version used by NFC MW */
-#define NFC_NXP_MW_VERSION_MAJ (0x05) /* MW Major Version */
+#define NFC_NXP_MW_VERSION_MAJ (0x06) /* MW Major Version */
 #define NFC_NXP_MW_VERSION_MIN (0x00) /* MW Minor Version */
 #define NFC_NXP_MW_CUSTOMER_ID (0x00) /* MW Customer Id */
 #define NFC_NXP_MW_RC_VERSION (0x00)  /* MW RC Version */
@@ -101,14 +108,6 @@ static void phNxpExtn_OnHalControlGranted();
 static void phNxpExtn_OnNfcHalStateUpdate(uint8_t halState);
 
 /**
- * @brief Updates the Nfc RF state to
- *        extension library
- * @return void
- *
- */
-static void phNxpExtn_OnRfStateUpdate(uint8_t rfState);
-
-/**
  * @brief Updates the FW DNLD staus to
  *        extension library
  * @return void
@@ -159,6 +158,12 @@ static void addHandlers() {
       HandlerType::QTAG, std::make_shared<QTagHandler>());
   NfcExtensionController::getInstance()->addEventHandler(
       HandlerType::TRANSIT, std::make_shared<TransitConfigHandler>());
+  NfcExtensionController::getInstance()->addEventHandler(
+      HandlerType::FW, std::make_shared<NfcFirmwareInfo>());
+  NfcExtensionController::getInstance()->addEventHandler(
+      HandlerType::LxDebug, std::make_shared<LxDebugHandler>());
+  NfcExtensionController::getInstance()->addEventHandler(
+      HandlerType::SRD, std::make_shared<SrdHandler>());
 }
 
 static void printGenExtnLibVersion() {
@@ -191,9 +196,14 @@ VendorExtnCb *getNfcVendorExtnCb() { return mVendorExtnCb; }
 
 bool vendor_nfc_de_init() {
   NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
-  ProprietaryExtn::getInstance()->deInit();
   NfcExtensionController::getInstance()->switchEventHandler(
       HandlerType::DEFAULT);
+  NfcExtensionController::finalize();
+  NciCommandBuilder::finalize();
+  NfcExtensionWriter::finalize();
+  PlatformAbstractionLayer::finalize();
+  ProprietaryExtn::finalize();
+  resetNxpConfig();
   return true;
 }
 
@@ -226,7 +236,6 @@ NFCSTATUS vendor_nfc_handle_event(NfcExtEvent_t eventCode,
     break;
   }
   case HANDLE_RF_HAL_STATE_UPDATE: {
-    phNxpExtn_OnRfStateUpdate(eventData.rf_state);
     break;
   }
   case HANDLE_FW_DNLD_STATUS_UPDATE: {
@@ -346,12 +355,6 @@ void phNxpExtn_OnNfcHalStateUpdate(uint8_t halState) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter halState:%d", __func__,
                  halState);
   NfcExtensionController::getInstance()->updateNfcHalState(halState);
-}
-
-void phNxpExtn_OnRfStateUpdate(uint8_t rfState) {
-  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter rfState:%d", __func__,
-                 rfState);
-  NfcExtensionController::getInstance()->updateRfState(rfState);
 }
 
 void phNxpExtn_OnFwDnldStatusUpdate(uint8_t status) {

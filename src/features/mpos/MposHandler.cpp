@@ -24,15 +24,20 @@
 #include "PlatformAbstractionLayer.h"
 #include <phNxpLog.h>
 
-Mpos *mPosMngr = Mpos::getInstance();
-
 MposHandler::MposHandler() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  mPosMngr = Mpos::getInstance();
+}
+
+MposHandler::~MposHandler() {
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  Mpos::finalize();
 }
 
 static void CreateAndReadTimerValFromConfig() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
   unsigned long scrTimerVal = 0;
+  Mpos *mPosMngr = Mpos::getInstance();
 
   if (PlatformAbstractionLayer::getInstance()->palGetNxpNumValue(
           NAME_NXP_SWP_RD_TAG_OP_TIMEOUT, &scrTimerVal, sizeof(scrTimerVal))) {
@@ -68,7 +73,7 @@ void MposHandler::onFeatureEnd() {
   mPosMngr->isTimerStarted = false;
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "MposHandler::%s Enter", __func__);
   mPosMngr->updateState(MPOS_STATE_IDLE);
-  NfcExtensionWriter::getInstance().releaseHALcontrol();
+  NfcExtensionWriter::getInstance()->releaseHALcontrol();
   mPosMngr->tagOperationTimer.kill();
   mPosMngr->tagRemovalTimer.kill();
   mPosMngr->startStopGuardTimer.kill();
@@ -79,7 +84,7 @@ NFCSTATUS MposHandler::handleVendorNciMessage(uint16_t dataLen,
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "MposHandler::%s Enter dataLen:%d",
                  __func__, dataLen);
   uint8_t resp[] = {NCI_PROP_RSP_VAL, NCI_ROW_PROP_OID_VAL, PAYLOAD_TWO_LEN,
-                    MPOS_READER_SET_DMODE_SUB_GIDOID_VAL, RESPONSE_STATUS_OK};
+                    MPOS_READER_SET_DMODE_SUB_GIDOID_VAL, RESPONSE_STATUS_FAILED};
   HandlerType currentHandleType;
   NFCSTATUS status = NFCSTATUS_EXTN_FEATURE_FAILURE;
 
@@ -91,6 +96,7 @@ NFCSTATUS MposHandler::handleVendorNciMessage(uint16_t dataLen,
     if (currentHandleType != HandlerType::MPOS) {
       NfcExtensionController::getInstance()->switchEventHandler(
           HandlerType::MPOS);
+        resp[SUB_GID_OID_RSP_STATUS_INDEX] = RESPONSE_STATUS_OK;
     }
     PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
         sizeof(resp), resp);
@@ -107,7 +113,8 @@ NFCSTATUS MposHandler::handleVendorNciMessage(uint16_t dataLen,
       mPosMngr->tagRemovalTimer.kill();
       mPosMngr->startStopGuardTimer.kill();
       mPosMngr->updateState(MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD);
-      NfcExtensionWriter::getInstance().requestHALcontrol();
+      NfcExtensionWriter::getInstance()->requestHALcontrol();
+      resp[SUB_GID_OID_RSP_STATUS_INDEX] = RESPONSE_STATUS_OK;
     }
     PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
         sizeof(resp), resp);
@@ -126,7 +133,7 @@ NFCSTATUS MposHandler::handleVendorNciRspNtf(uint16_t dataLen, uint8_t *pData) {
   std::vector<uint8_t> pDataVec(pData, pData + dataLen);
 
   // Must to call the stopWriteRspTimer to cancel the rsp timer
-  NfcExtensionWriter::getInstance().stopWriteRspTimer(pData, dataLen);
+  NfcExtensionWriter::getInstance()->stopWriteRspTimer(pData, dataLen);
 
   return mPosMngr->processMposNciRspNtf(pDataVec);
 }
@@ -134,12 +141,12 @@ NFCSTATUS MposHandler::handleVendorNciRspNtf(uint16_t dataLen, uint8_t *pData) {
 void MposHandler::onWriteComplete(uint8_t status) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter status:%d", __func__,
                  status);
-  NfcExtensionWriter::getInstance().onWriteComplete(status);
+  NfcExtensionWriter::getInstance()->onWriteComplete(status);
 }
 
 void MposHandler::halControlGranted() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter ", __func__);
-  NfcExtensionWriter::getInstance().onhalControlGrant();
+  NfcExtensionWriter::getInstance()->onhalControlGrant();
 
   if (mPosMngr->getState() == MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD) {
     mPosMngr->processMposEvent(MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD);

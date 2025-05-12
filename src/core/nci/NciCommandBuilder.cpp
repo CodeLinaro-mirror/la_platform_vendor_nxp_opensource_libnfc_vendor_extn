@@ -1,6 +1,6 @@
 /**
  *
- *  Copyright 2024 NXP
+ *  Copyright 2024-2025 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -16,13 +16,18 @@
  *
  **/
 #include "NciCommandBuilder.h"
+#include <phNxpLog.h>
 
 //struct NciDiscoverMaps;
 NciCommandBuilder *NciCommandBuilder::sNciCommandBuilder;
 
-NciCommandBuilder::NciCommandBuilder() {}
+NciCommandBuilder::NciCommandBuilder() {
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
+}
 
-NciCommandBuilder::~NciCommandBuilder() {}
+NciCommandBuilder::~NciCommandBuilder() {
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
+}
 
 NciCommandBuilder *NciCommandBuilder::getInstance() {
   if (sNciCommandBuilder == nullptr) {

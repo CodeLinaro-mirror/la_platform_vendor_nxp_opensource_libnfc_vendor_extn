@@ -37,6 +37,17 @@ public:
 
   NfceeStateMonitor(const NfceeStateMonitor &) = delete;
   NfceeStateMonitor &operator=(const NfceeStateMonitor &) = delete;
+  /**
+   * @brief Releases all the resources
+   * @return None
+   *
+   */
+  static inline void finalize() {
+    if (instance != nullptr) {
+      delete (instance);
+      instance = nullptr;
+    }
+  };
 
 private:
   /**
@@ -60,6 +71,15 @@ private:
    * @param flag
    */
   void setCurrentEE(uint8_t ee);
+
+  /**
+   * @brief Determines whether error recovery is required for a given
+   *        error code
+   *
+   * @param eeErrorCode The error code to be evaluated
+   * @return true if recovery is required, false otherwise
+   */
+  bool isEeRecoveryRequired(uint8_t eeErrorCode);
 
   static NfceeStateMonitor *instance;
 
