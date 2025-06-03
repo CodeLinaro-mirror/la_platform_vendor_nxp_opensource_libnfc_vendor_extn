@@ -19,19 +19,25 @@
 #include "NfcExtensionController.h"
 #include "NfcExtensionConstants.h"
 #include "PlatformAbstractionLayer.h"
+#include "Srd.h"
 #include <NciStateMonitor.h>
 #include <phNxpLog.h>
-
 NfcExtensionController *NfcExtensionController::sNfcExtensionController;
 
 NfcExtensionController::NfcExtensionController() {
-  mRfState = {0};
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
   mNfcHalState = {0};
   mCurrentHandlerType = {0};
   mCurrentHandlerState = HandlerState::STOPPED;
 }
 
-NfcExtensionController::~NfcExtensionController() {}
+NfcExtensionController::~NfcExtensionController() {
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
+  mHandlers.clear();
+  mIEventHandler = nullptr;
+  mDefaultEventHandler = nullptr;
+  NciStateMonitor::finalize();
+}
 
 NfcExtensionController *NfcExtensionController::getInstance() {
   if (sNfcExtensionController == nullptr) {
@@ -90,6 +96,7 @@ void NfcExtensionController::switchEventHandler(HandlerType handlerType) {
 
 void NfcExtensionController::init() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  Srd::getInstance()->Initilize();
 }
 
 NFCSTATUS NfcExtensionController::handleVendorNciMessage(uint16_t dataLen,
@@ -122,12 +129,6 @@ NFCSTATUS NfcExtensionController::handleVendorNciRspNtf(uint16_t dataLen,
     return status;
   }
   return mIEventHandler->handleVendorNciRspNtf(dataLen, pData);
-}
-
-void NfcExtensionController::updateRfState(int state) {
-  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter state:%d", __func__,
-                 state);
-  // TODO: RF state definition and mapping to be done
 }
 
 NFCSTATUS NfcExtensionController::onHandleHalEvent(uint8_t event) {

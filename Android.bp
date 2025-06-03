@@ -45,6 +45,11 @@ cc_defaults {
         "src/features/nci_state_monitor/RfStateMonitor.cpp",
         "src/features/transit/TransitConfigHandler.cpp",
         "src/features/transit/RfConfigManager.cpp",
+        "src/features/fw/NfcFirmwareInfo.cpp",
+        "src/features/lxdebug/LxDebug.cpp",
+        "src/features/lxdebug/LxDebugHandler.cpp",
+        "src/features/srd/Srd.cpp",
+        "src/features/srd/SrdHandler.cpp",
     ],
     export_include_dirs: [
         "inc/common",
@@ -62,6 +67,9 @@ cc_defaults {
         "src/prop_extn",
         "src/features/nci_state_monitor",
         "src/features/transit",
+        "src/features/fw",
+        "src/features/lxdebug",
+        "src/features/srd",
     ],
     shared_libs: [
         "libbase",

@@ -93,6 +93,7 @@ constexpr uint8_t SUB_GID_OID_ACTION_INDEX = 4;
 constexpr uint8_t SUB_GID_MASK = 0xF0;
 constexpr uint8_t SUB_OID_MASK = 0x0F;
 constexpr uint8_t NCI_PROP_ACTION_INDEX = 0x04;
+constexpr uint8_t SUB_GID_OID_RSP_STATUS_INDEX = 0x04;
 
 constexpr uint8_t NCI_GID_INDEX = 0;
 constexpr uint8_t NCI_OID_INDEX = 1;
@@ -110,8 +111,10 @@ constexpr uint8_t NCI_OEM_PROP_OID_VAL = 0x3E;
 constexpr uint8_t QTAG_FEATURE_SUB_GID = 0x30;
 constexpr uint8_t MPOS_READER_SET_DMODE_SUB_GIDOID_VAL = 0xAE;
 constexpr uint8_t MPOS_READER_MODE_NTF_SUB_GIDOID_VAL = 0xA0;
-constexpr uint8_t TRANSIT_SUB_GIDOID = 0xB1;
-constexpr uint8_t RF_REGISTER_SUB_GIDOID = 0xB2;
+constexpr uint8_t TRANSIT_SUB_GIDOID = 0xC1;
+constexpr uint8_t RF_REGISTER_SUB_GIDOID = 0xC2;
+constexpr uint8_t FW_VERSION_SUB_GIDOID = 0x9F;
+constexpr uint8_t NCI_EE_PWR_LINK_CMD_GID_OID = 0x2203;
 
 constexpr uint8_t NCI_UN_RECOVERABLE_ERR = 0x01;
 constexpr uint8_t NCI_HAL_CONTROL_BUSY = 0x02;
@@ -146,6 +149,7 @@ constexpr uint16_t NCI_DISC_REQ_NTF_GID_OID = 0x610A;
 constexpr uint16_t NCI_SET_CONFIG_RSP_GID_OID = 0x4002;
 constexpr uint16_t NCI_DISC_MAP_RSP_GID_OID = 0x4100;
 constexpr uint16_t NCI_RF_DISC_CMD_GID_OID = 0x2103;
+constexpr uint16_t NCI_RF_SET_CONFIG_CMD_GID_OID = 0x2002;
 constexpr uint16_t NCI_RF_DISC_RSP_GID_OID = 0x4103;
 constexpr uint16_t NCI_RF_INTF_ACTD_NTF_GID_OID = 0x6105;
 constexpr uint16_t NCI_RF_DEACTD_NTF_GID_OID = 0x6106;
@@ -153,6 +157,8 @@ constexpr uint16_t NCI_RF_DEACTD_RSP_GID_OID = 0x4106;
 constexpr uint16_t NCI_GENERIC_ERR_NTF_GID_OID = 0x6007;
 constexpr uint16_t NCI_DATA_PKT_RSP_GID_OID = 0x0100;
 constexpr uint16_t NCI_EE_DISC_NTF_GID_OID = 0x6200;
+constexpr uint16_t NCI_SCREEN_SUB_STATE_CMD_GID_OID = 0x2009;
+constexpr uint16_t NCI_SCREEN_SUB_STATE_RSP_GID_OID = 0x4009;
 
 constexpr uint16_t NCI_FW_MAJOR_VER_INDEX = 0x0A;
 constexpr uint16_t NCI_FW_MINOR_VER_INDEX = 0x0B;
@@ -255,35 +261,47 @@ enum class NfcHalState {
 };
 
 /**
- * @brief Defines the RfState
+ * @brief Defines the Nfc Rf State
  *
  */
-enum class RfState {
+enum class NfcRfState {
   /**
-   * @brief indicates RF state is Idle
+   * @brief indicates RF state is in Idle mode
    */
   IDLE,
   /**
-   * @brief indicates RF state is DISCOVER
+   * @brief indicates RF state is in DISCOVER (Poll and/or Listen Mode).
    */
   DISCOVER,
   /**
-   * @brief indicates RF state is FIELD_ON
+   * @brief indicates RF state is in W4_ALL_DISCOVERIES (more than one remote
+   * end point found)
    */
-  FIELD_ON,
+  W4_ALL_DISCOVERIES,
   /**
-   * @brief indicates RF state is FIELD_OFF
+   * @brief indicates RF state is W4_HOST_SELECT (waiting for the DH to select
+   * one of remote end point )
    */
-  FIELD_OFF,
+  W4_HOST_SELECT,
   /**
-   * @brief indicates RF is in interface activated state
+   * @brief indicates RF state is POLL_ACTIVE mode.
    */
-  INTERFACE_ACTIVATED,
+  POLL_ACTIVE,
   /**
-   * @brief indicates RF is in interface deactivated state
+   * @brief indicates RF state is LISTEN_ACTIVE mode.
    */
-  INTERFACE_DEACTIVATED
+  LISTEN_ACTIVE,
+  /**
+   * @brief indicates RF state is LISTEN_SLEEP mode.
+   */
+  LISTEN_SLEEP,
+
 };
 
+/**
+ * @brief Defines the RfDeactivate type
+ *
+ */
+enum class RfDeactivateType { IDLE, SLEEP, DISCOVER };
 /** @}*/
 #endif // NFC_EXTENSION_CONSTANTS_H

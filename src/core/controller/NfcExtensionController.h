@@ -48,15 +48,27 @@ enum class HandlerType {
    */
   QTAG = 0x03,
   /**
+   * @brief indicates lxdebug feature handler
+   */
+  LxDebug = 0x07,
+  /**
+   * @brief indicates FW feature handler
+   */
+  FW = 0x09,
+  /**
    * @brief indicate Transit config & RF Register feature handler
    *
    */
-  TRANSIT = 0x0B,
+  TRANSIT = 0x0C,
   // TODO: Align on ROW Sub GID and OID usage
   /**
    * @brief indicates t4t feature handler
    */
-  T4T = 15
+  T4T = 15,
+  /**
+   * @brief indicates mpos feature handler
+   */
+  SRD = 0x0B,
 };
 
 class NfcExtensionController {
@@ -114,13 +126,6 @@ public:
   NfcHalState getNfcHalState() { return mNfcHalState; }
 
   /**
-   * @brief Gets the current RF state.
-   * @return returns RfState
-   *
-   */
-  RfState getRfState() { return mRfState; }
-
-  /**
    * @brief Gets the current event handler.
    * @return returns a std::shared_ptr<IEventHandler>
    */
@@ -134,13 +139,6 @@ public:
    *
    */
   void updateNfcHalState(int);
-
-  /**
-   * @brief Updates the RF Hal state.
-   * @return void
-   *
-   */
-  void updateRfState(int);
 
   /**
    * @brief Handle HAL events(error/failure).
@@ -221,6 +219,17 @@ public:
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
   NFCSTATUS processExtnWrite(uint16_t dataLen, const uint8_t *pData);
+  /**
+   * @brief Release all resources.
+   * @return None
+   *
+   */
+  static inline void finalize() {
+    if (sNfcExtensionController != nullptr) {
+      delete (sNfcExtensionController);
+      sNfcExtensionController = nullptr;
+    }
+  }
 
 private:
   static NfcExtensionController *sNfcExtensionController; // singleton object
@@ -231,7 +240,6 @@ private:
   HandlerState mCurrentHandlerState;
   HandlerType mCurrentHandlerType;
   NfcHalState mNfcHalState;
-  RfState mRfState;
   std::unordered_map<int, NfcHalState> mNfcHalStateMap = {
       {0, NfcHalState::CLOSE},
       {1, NfcHalState::OPEN},
