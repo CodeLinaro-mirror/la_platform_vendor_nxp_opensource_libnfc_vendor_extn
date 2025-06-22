@@ -40,6 +40,10 @@ enum class HandlerType {
    */
   DEFAULT,
   /**
+   * @brief indicates lxdebug feature handler
+   */
+  LxDebug = 0x01,
+  /**
    * @brief indicates mpos feature handler
    */
   MPOS = 0x0A,
@@ -48,18 +52,14 @@ enum class HandlerType {
    */
   QTAG = 0x03,
   /**
-   * @brief indicates lxdebug feature handler
-   */
-  LxDebug = 0x07,
-  /**
    * @brief indicates FW feature handler
    */
-  FW = 0x09,
+  FW = 0x06,
   /**
    * @brief indicate Transit config & RF Register feature handler
    *
    */
-  TRANSIT = 0x0C,
+  TRANSIT = 0x07,
   // TODO: Align on ROW Sub GID and OID usage
   /**
    * @brief indicates t4t feature handler
@@ -68,7 +68,7 @@ enum class HandlerType {
   /**
    * @brief indicates mpos feature handler
    */
-  SRD = 0x0B,
+  SRD = 0x02,
 };
 
 class NfcExtensionController {
@@ -218,7 +218,7 @@ public:
    * feature and handled by extension library otherwise
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
-  NFCSTATUS processExtnWrite(uint16_t dataLen, const uint8_t *pData);
+  NFCSTATUS processExtnWrite(uint16_t *dataLen, uint8_t *pData);
   /**
    * @brief Release all resources.
    * @return None

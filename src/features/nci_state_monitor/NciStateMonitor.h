@@ -33,7 +33,9 @@
  */
 class NciStateMonitor : public IEventHandler {
 public:
+  static constexpr uint8_t HAL_INPUT_CLK_ERR_CODE = 0xF0;
   static constexpr uint8_t HAL_FATAL_ERR_CODE = 0xF2;
+  static constexpr uint8_t HAL_ASSERT_ERR_CODE = 0xF6;
   static constexpr uint8_t HAL_TRANS_ERR_CODE = 0xF8;
   static constexpr uint8_t NCI_MODE_SET_CMD_EE_INDEX = 3;
   static NciStateMonitor *getInstance();
@@ -84,7 +86,7 @@ public:
    * feature and handled by extension library otherwise
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
-  NFCSTATUS processExtnWrite(uint16_t dataLen, const uint8_t *pData) override;
+  NFCSTATUS processNciCmd(uint16_t dataLen, const uint8_t *pData);
 
   /**
    * @brief this callback will be invoked by controller when HAL
@@ -103,23 +105,50 @@ public:
    * @return firmwareVersion
    */
   vector<uint8_t> getFwVersion();
+
+  /**
+   * @brief get service state
+   * @return Nfc state 1:on 0:off
+   */
+  bool isNfcOn();
+
   /**
    * @brief Releases all the resources
    * @return None
    *
    */
+
+  /**
+   * @brief Get the default Rf disc map command
+   *
+   * @return mDefaultDiscMapCmd
+   */
+  vector<uint8_t> getDefaultRFDiscMapCmd();
+
   static inline void finalize() {
     if (instance != nullptr) {
       delete (instance);
       instance = nullptr;
     }
   }
+  /**
+   * @brief check if resend is required
+   * @param dataLen
+   * @param pData
+   * @param type if its CMD or RSP type
+   * @return bool
+   */
+  bool isNciRspTimeoutHandlingNeeded(uint16_t dataLen, const uint8_t *pData,
+                                     uint8_t type);
 
-private:
+ private:
   static NciStateMonitor *instance;
+  bool mIsNfcOn = false;
   PalThreadCondVar mSramCmdRspCondVar;
   std::vector<uint8_t> mSramCmdRspBuffer;
   std::vector<uint8_t> firmwareVersion;
+  std::vector<uint8_t> mDefaultDiscMapCmd;
+  vector<uint8_t> nciCmd;
   NciStateMonitor();
 
   void sendSramConfigFlashCmd();
