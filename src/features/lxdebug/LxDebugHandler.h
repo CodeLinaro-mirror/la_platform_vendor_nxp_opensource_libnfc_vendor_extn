@@ -60,14 +60,14 @@ public:
   void onFeatureEnd() override;
   LxDebugHandler();
   ~LxDebugHandler();
-  NFCSTATUS processExtnWrite(uint16_t dataLen, const uint8_t *pData) override;
+  NFCSTATUS processExtnWrite(uint16_t *dataLen, uint8_t *pData) override;
 
 private:
   LxDebug *mLxDebugMngr = nullptr;
-  static constexpr uint8_t LXDEBUG_SUB_GID = 0x07;
-  static constexpr uint8_t FIELD_DETECT_MODE_SET_SUB_OID = 0x0F;
-  static constexpr uint8_t IS_FIELD_DETECT_ENABLED_SUB_OID = 0x0E;
-  static constexpr uint8_t IS_FIELD_DETECT_MODE_STARTED_SUB_OID = 0x0D;
+  static constexpr uint8_t LXDEBUG_SUB_GID = 0x01;
+  static constexpr uint8_t FIELD_DETECT_MODE_SET_SUB_OID = 0x00;
+  static constexpr uint8_t IS_FIELD_DETECT_ENABLED_SUB_OID = 0x01;
+  static constexpr uint8_t IS_FIELD_DETECT_MODE_STARTED_SUB_OID = 0x02;
 };
 /** @}*/
 #endif // LxDebug_HANDLER_H

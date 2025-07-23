@@ -79,6 +79,7 @@ constexpr uint8_t MT_CMD = 0x00;
 constexpr uint8_t MT_RSP = 0x01;
 constexpr uint8_t MT_NTF = 0x02;
 constexpr uint8_t MIN_HED_LEN = 0x03;
+constexpr uint16_t NCI_MAX_DATA_LEN = 300;
 
 constexpr uint8_t NCI_GID_CORE = 0x00;
 constexpr uint8_t NCI_GID_RF_MANAGE = 0x01;
@@ -111,10 +112,10 @@ constexpr uint8_t NCI_OEM_PROP_OID_VAL = 0x3E;
 constexpr uint8_t QTAG_FEATURE_SUB_GID = 0x30;
 constexpr uint8_t MPOS_READER_SET_DMODE_SUB_GIDOID_VAL = 0xAE;
 constexpr uint8_t MPOS_READER_MODE_NTF_SUB_GIDOID_VAL = 0xA0;
-constexpr uint8_t TRANSIT_SUB_GIDOID = 0xC1;
-constexpr uint8_t RF_REGISTER_SUB_GIDOID = 0xC2;
-constexpr uint8_t FW_VERSION_SUB_GIDOID = 0x9F;
-constexpr uint8_t NCI_EE_PWR_LINK_CMD_GID_OID = 0x2203;
+constexpr uint8_t TRANSIT_SUB_GIDOID = 0x71;
+constexpr uint8_t RF_REGISTER_SUB_GIDOID = 0x72;
+constexpr uint8_t FW_VERSION_SUB_GIDOID = 0x6F;
+constexpr uint8_t NCI_PROP_NTF_SYSTEM_GENERIC_INFO_OID = 0x0F;
 
 constexpr uint8_t NCI_UN_RECOVERABLE_ERR = 0x01;
 constexpr uint8_t NCI_HAL_CONTROL_BUSY = 0x02;
@@ -148,6 +149,7 @@ constexpr uint8_t ENABLE_LOG = 0x01;
 constexpr uint16_t NCI_DISC_REQ_NTF_GID_OID = 0x610A;
 constexpr uint16_t NCI_SET_CONFIG_RSP_GID_OID = 0x4002;
 constexpr uint16_t NCI_DISC_MAP_RSP_GID_OID = 0x4100;
+constexpr uint16_t NCI_RF_DISC_STOP_RSP_GID_OID = 0x4106;
 constexpr uint16_t NCI_RF_DISC_CMD_GID_OID = 0x2103;
 constexpr uint16_t NCI_RF_SET_CONFIG_CMD_GID_OID = 0x2002;
 constexpr uint16_t NCI_RF_DISC_RSP_GID_OID = 0x4103;
@@ -159,6 +161,13 @@ constexpr uint16_t NCI_DATA_PKT_RSP_GID_OID = 0x0100;
 constexpr uint16_t NCI_EE_DISC_NTF_GID_OID = 0x6200;
 constexpr uint16_t NCI_SCREEN_SUB_STATE_CMD_GID_OID = 0x2009;
 constexpr uint16_t NCI_SCREEN_SUB_STATE_RSP_GID_OID = 0x4009;
+constexpr uint16_t NCI_RF_DISC_MAP_CMD_GID_OID = 0x2100;
+constexpr uint16_t NCI_RF_DISC_STOP_CMD_GID_OID = 0x2106;
+constexpr uint16_t NCI_EE_PWR_LINK_CMD_GID_OID = 0x2203;
+constexpr uint16_t NCI_EE_PWR_LINK_RSP_GID_OID = 0x4203;
+constexpr uint16_t NCI_PROP_SYSTEM_GENERIC_INFO_NTF_GID_OID =
+    ((NCI_PROP_NTF_VAL << 8) | NCI_PROP_NTF_SYSTEM_GENERIC_INFO_OID);
+constexpr uint16_t NCI_RF_PLL_UNLOCK_NTF_GID_OID = 0x6121;
 
 constexpr uint16_t NCI_FW_MAJOR_VER_INDEX = 0x0A;
 constexpr uint16_t NCI_FW_MINOR_VER_INDEX = 0x0B;
@@ -169,9 +178,12 @@ constexpr uint8_t NCI_CORE_RESET_OID = 0x00;
 constexpr uint8_t NCI_CORE_INIT_OID = 0x01;
 constexpr uint8_t NCI_EE_MODE_SET_OID = 0x01;
 constexpr uint8_t NCI_EE_STATUS_OID = 0x02;
+constexpr uint8_t NCI_POWER_LINK_OID = 0x03;
 constexpr uint8_t NCI_RF_DISCOVERY_OID = 0x03;
+constexpr uint8_t NCI_RF_DEACTIVATE_OID = 0x06;
 constexpr uint8_t NCI_CORE_GENERIC_ERROR_OID = 0x07;
 constexpr uint8_t NCI_EE_ACTION_OID = 0x09;
+constexpr uint8_t NCI_CORE_SET_POWER_SUB_STATE_OID = 0x09;
 /* Core generic error for TAG collision detected */
 constexpr uint8_t NCI_TAG_COLLISION_DETECTED = 0xE4;
 
@@ -225,6 +237,43 @@ constexpr uint8_t STATUS_FW_DL_REQUEST = 0x04;
 
 extern uint8_t EXT_NFC_ADAPTATION_INIT;
 extern uint8_t EXT_NFC_PRE_DISCOVER;
+
+constexpr uint8_t NCI_EE_MODE_SET_ACTIVATE_VAL = 0x01;
+constexpr uint8_t NCI_EE_MODE_SET_DEACTIVATE_VAL = 0x00;
+constexpr uint8_t NCI_CORE_SET_CONF_CON_DISCOVERY_PARAM = 0x02;
+
+/**
+ * @brief Defines System generic info values in TLV
+ *
+ */
+enum class NfcCorePropRfMgmtSysGenInfoValues {
+  /**
+   * @brief System generic info value No Tag found
+   */
+  NO_TAG_FOUND = 0xA9,
+  /**
+   * @brief System generic info value external field detected during poll
+   */
+  EXTENDED_FIELD_DETECTED_DURING_POLL = 0xAA,
+};
+/**
+ * @brief Defines System generic info tags in TLV
+ *
+ */
+enum class NfcCorePropRFMgmtSysGenInfoTags {
+  /**
+   * @brief System generic info Tag presence check
+   */
+  PRESENCE_CHECK = 0x30,
+  /**
+   * @brief System generic info Tag EMVCo PCD
+   */
+  EMVCO_PCD = 0x31,
+  /**
+   * @brief System generic info Tag DA Select Antenna
+   */
+  DA_SELECT_ANTENNA = 0x90
+};
 
 /**
  * @brief Defines the state of the Handler
@@ -302,6 +351,6 @@ enum class NfcRfState {
  * @brief Defines the RfDeactivate type
  *
  */
-enum class RfDeactivateType { IDLE, SLEEP, DISCOVER };
+enum class RfDeactivateType { IDLE, SLEEP, SLEEP_AF, DISCOVER };
 /** @}*/
 #endif // NFC_EXTENSION_CONSTANTS_H

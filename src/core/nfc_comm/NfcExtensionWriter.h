@@ -104,12 +104,15 @@ public:
     }
   }
 
+std::vector<uint8_t> lastNciCmd;
 private:
   static NfcExtensionWriter *sNfcExtensionWriter;
   NfcExtensionWriter();
   ~NfcExtensionWriter();
   PalIntervalTimer mWriteRspTimer;
   PalIntervalTimer mHalCtrlTimer;
+  timer_t mWriteRspTimerId = 0;
+  timer_t mHalCtrlTimerId = 0;
   void stopHalCtrlTimer();
   std::vector<uint8_t> cmdData;
 };
