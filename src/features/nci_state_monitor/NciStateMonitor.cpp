@@ -20,6 +20,7 @@
 #include "NfceeStateMonitor.h"
 #include "NfcExtensionConstants.h"
 #include "RfStateMonitor.h"
+#include "phNxpConfig.h"
 #include <phNxpLog.h>
 #include <stdio.h>
 
@@ -44,6 +45,9 @@ NciStateMonitor *NciStateMonitor::getInstance() {
 }
 
 vector<uint8_t> NciStateMonitor::getFwVersion() { return firmwareVersion; }
+vector<uint8_t> NciStateMonitor::getDefaultRFDiscMapCmd() {
+  return mDefaultDiscMapCmd;
+}
 
 NFCSTATUS NciStateMonitor::handleVendorNciMessage(uint16_t dataLen,
                                                const uint8_t *pData) {
@@ -103,6 +107,11 @@ NFCSTATUS NciStateMonitor::handleVendorNciRspNtf(uint16_t dataLen,
     return NFCSTATUS_EXTN_FEATURE_SUCCESS;
   }
 
+  if (isNciRspTimeoutHandlingNeeded(dataLen, pData, NCI_MT_RSP)) {
+    // Must to call the stopWriteRspTimer to cancel the rsp timer if its retry
+    NfcExtensionWriter::getInstance()->stopWriteRspTimer(pData, dataLen);
+  }
+
   switch (mGidOid) {
   case NCI_EE_STATUS_NTF: {
     status = NfceeStateMonitor::getInstance()->processNfceeStatusNtf(nciRspNtf);
@@ -128,6 +137,7 @@ NFCSTATUS NciStateMonitor::handleVendorNciRspNtf(uint16_t dataLen,
   case NCI_RF_DEACTD_RSP_GID_OID:
   case NCI_RF_DISC_RSP_GID_OID:
     status = RfStateMonitor::getInstance()->processRfDiscRspNtf(nciRspNtf);
+    if (mIsNfcOn == 0) mIsNfcOn = 1;
     break;
   default: {
     return status;
@@ -143,19 +153,77 @@ NFCSTATUS NciStateMonitor::handleVendorNciRspNtf(uint16_t dataLen,
   return status;
 }
 
-NFCSTATUS NciStateMonitor::processExtnWrite(uint16_t dataLen, const uint8_t *pData) {
+NFCSTATUS NciStateMonitor::processNciCmd(uint16_t dataLen,
+                                         const uint8_t *pData) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "NciStateMonitor %s Enter", __func__);
-  vector<uint8_t> nciCmd;
+  uint8_t num = 0;
   constexpr uint16_t NCI_EE_MODE_SET_CMD_GID_OID =
       (((NCI_MT_CMD | NCI_GID_EE_MANAGE) << 8) | NCI_EE_MODE_SET_OID);
+  nciCmd.clear();
   nciCmd.assign(pData, pData + (dataLen));
   uint16_t mGidOid = ((nciCmd[0] << 8) | nciCmd[1]);
+  if (mGidOid == NCI_RF_DISC_MAP_CMD_GID_OID) {
+    mDefaultDiscMapCmd.clear();
+    for (size_t i = 0; i < dataLen; i++) {
+      mDefaultDiscMapCmd.push_back(pData[i]);
+    }
+    if (GetNxpNumValue(NAME_MIFARE_READER_ENABLE, &num, sizeof(num)) &&
+        (num != 0)) {
+      mDefaultDiscMapCmd[2] += 3;
+      mDefaultDiscMapCmd[3] += 1;
+      mDefaultDiscMapCmd.push_back(0x80);
+      mDefaultDiscMapCmd.push_back(0x01);
+      mDefaultDiscMapCmd.push_back(0x80);
+    }
+  }
+
   if ((mGidOid == NCI_EE_MODE_SET_CMD_GID_OID) &&
       (nciCmd.size() > NCI_MODE_SET_CMD_EE_INDEX)) {
     NfceeStateMonitor::getInstance()->setCurrentEE(
         nciCmd[NCI_MODE_SET_CMD_EE_INDEX]);
   }
+
+  if (isNciRspTimeoutHandlingNeeded(
+          dataLen, pData, NCI_MT_CMD)) {  // check if packet resending required.
+    NfcExtensionWriter::getInstance()->write(
+        pData, dataLen, NXP_EXTNS_HAL_REQUEST_CTRL_TIMEOUT_IN_MS);
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+  }
   return NFCSTATUS_EXTN_FEATURE_FAILURE;
+}
+
+bool NciStateMonitor::isNciRspTimeoutHandlingNeeded(uint16_t dataLen,
+                                                    const uint8_t *pData,
+                                                    uint8_t type) {
+  if ((dataLen > 1 && pData[0] == (type | NCI_GID_RF_MANAGE) &&
+       pData[1] == NCI_RF_DEACTIVATE_OID) ||
+      ((dataLen > 4 && pData[0] == (NCI_MT_CMD | NCI_GID_EE_MANAGE) &&
+        pData[1] == NCI_EE_MODE_SET_OID &&
+        pData[4] == NCI_EE_MODE_SET_DEACTIVATE_VAL) ||
+       ((nciCmd.size() > 4 && nciCmd[0] == (NCI_MT_CMD | NCI_GID_EE_MANAGE) &&
+         nciCmd[1] == NCI_EE_MODE_SET_OID &&
+         nciCmd[4] == NCI_EE_MODE_SET_DEACTIVATE_VAL) &&
+        (dataLen > 3 && pData[0] == (NCI_MT_RSP | NCI_GID_EE_MANAGE) &&
+         pData[1] == NCI_EE_MODE_SET_OID))) ||
+      (dataLen > 1 && pData[0] == (type | NCI_GID_CORE) &&
+       pData[1] == NCI_CORE_SET_POWER_SUB_STATE_OID) ||
+      (dataLen > 3 && pData[0] == (type | NCI_GID_RF_MANAGE) &&
+       pData[1] == NCI_RF_DISCOVERY_OID) ||
+      ((dataLen > 4 && pData[0] == (type | NCI_GID_CORE) &&
+        pData[1] == NCI_CORE_SET_CFG_OID_VAL &&
+        pData[4] == NCI_CORE_SET_CONF_CON_DISCOVERY_PARAM) ||
+       ((nciCmd.size() > 4 && nciCmd[0] == (NCI_MT_CMD | NCI_GID_CORE) &&
+         nciCmd[1] == NCI_CORE_SET_CFG_OID_VAL &&
+         nciCmd[4] == NCI_CORE_SET_CONF_CON_DISCOVERY_PARAM) &&
+        (dataLen > 4 && pData[0] == (NCI_MT_RSP | NCI_GID_CORE) &&
+         pData[1] == NCI_CORE_SET_CFG_OID_VAL))) ||
+       (dataLen > 3 && pData[0] == (type | NCI_GID_EE_MANAGE) &&
+        pData[1] == NCI_POWER_LINK_OID)) {
+    NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s, timeout handling required",
+                   __func__);
+    return true;
+  }
+  return false;
 }
 
 void NciStateMonitor::sendSramConfigFlashCmd() {
@@ -196,8 +264,17 @@ NFCSTATUS NciStateMonitor::handleHalEvent(uint8_t event) {
     case EXT_HAL_NFC_OPEN_CPLT_EVT:
       sSendSramConfigToFlash = true;
       break;
+    case EXT_HAL_NFC_CLOSE_CPLT_EVT:
+      if (mIsNfcOn == 1) mIsNfcOn = 0;
+      break;
     default:
       break;
   }
   return status;
+}
+
+bool NciStateMonitor::isNfcOn() {
+  NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
+                 "%s Nfc state:%d", __func__, mIsNfcOn);
+  return mIsNfcOn;
 }

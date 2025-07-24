@@ -23,6 +23,7 @@
 #include <ProprietaryExtn.h>
 #include <phNxpLog.h>
 #include <phNxpNciHal_IoctlOperations.h>
+#include <thread>
 
 extern uint8_t phNxpLog_EnableDisableLogLevel(uint8_t enable);
 
@@ -45,7 +46,8 @@ PlatformAbstractionLayer *PlatformAbstractionLayer::getInstance() {
 
 NFCSTATUS PlatformAbstractionLayer::palenQueueWrite(const uint8_t *pBuffer,
                                                     uint16_t wLength) {
-  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter wLength:%d", __func__,
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
+                 "%s Enter enqueue using seperate thread wLength:%d", __func__,
                  wLength);
   uint8_t pBufferCpy[wLength];
   palMemcpy(pBufferCpy, wLength, pBuffer, wLength);

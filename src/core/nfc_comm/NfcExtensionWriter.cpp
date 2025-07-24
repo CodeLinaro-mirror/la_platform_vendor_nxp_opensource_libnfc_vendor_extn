@@ -46,7 +46,7 @@ void NfcExtensionWriter::onhalControlGrant() {
 
 void NfcExtensionWriter::stopHalCtrlTimer() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
-  mHalCtrlTimer.kill();
+  mHalCtrlTimer.kill(&mHalCtrlTimerId);
 }
 
 static void halRequestControlTimeoutCbk(union sigval val) {
@@ -65,7 +65,7 @@ void NfcExtensionWriter::releaseHALcontrol() {
 void NfcExtensionWriter::requestHALcontrol() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter ", __func__);
   if (mHalCtrlTimer.set(NXP_EXTNS_HAL_REQUEST_CTRL_TIMEOUT_IN_MS, NULL,
-                        halRequestControlTimeoutCbk)) {
+                        halRequestControlTimeoutCbk, &mHalCtrlTimerId)) {
     PlatformAbstractionLayer::getInstance()->palRequestHALcontrol();
   } else {
     NfcExtensionController::getInstance()
@@ -79,7 +79,17 @@ void NfcExtensionWriter::requestHALcontrol() {
 static void writeRspTimeoutCbk(union sigval val) {
   UNUSED_PROP(val);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
-  NfcExtensionController::getInstance()->writeRspTimedout();
+  NfcExtensionWriter &mExtWriter = *NfcExtensionWriter::getInstance();
+  if (mExtWriter.lastNciCmd.size() >= 3) {
+    PlatformAbstractionLayer::getInstance()->setVendorParam("nfc.cmd_timeout",
+                                                            "");
+    mExtWriter.write(mExtWriter.lastNciCmd.data(),
+                     mExtWriter.lastNciCmd.size(),
+                     NXP_EXTNS_WRITE_RSP_TIMEOUT_IN_MS);
+    mExtWriter.lastNciCmd.clear();
+  } else {
+    NfcExtensionController::getInstance()->writeRspTimedout();
+  }
   return;
 }
 
@@ -87,18 +97,19 @@ NFCSTATUS NfcExtensionWriter::write(const uint8_t *pBuffer, uint16_t wLength,
                                     int timeout) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter wLength:%d", __func__,
                  wLength);
-  if (mWriteRspTimer.set(timeout, NULL, writeRspTimeoutCbk)) {
+  lastNciCmd.clear();
+  lastNciCmd.assign(pBuffer, pBuffer + wLength);
+  if (mWriteRspTimer.set(timeout, NULL, writeRspTimeoutCbk, &mWriteRspTimerId)) {
     cmdData.clear();
     cmdData.assign(pBuffer, pBuffer + wLength);
-    PlatformAbstractionLayer::getInstance()->palenQueueWrite(pBuffer, wLength);
-    return NFCSTATUS_SUCCESS;
+    return PlatformAbstractionLayer::getInstance()->palenQueueWrite(pBuffer, wLength);
   } else {
     NfcExtensionController::getInstance()
         ->getCurrentEventHandler()
         ->notifyGenericErrEvt(NCI_UN_RECOVERABLE_ERR);
     NfcExtensionController::getInstance()->switchEventHandler(
         HandlerType::DEFAULT);
-    return NFCSTATUS_FAILED;
+    return NFCSTATUS_INSUFFICIENT_RESOURCES;
   }
 }
 
@@ -119,8 +130,7 @@ void NfcExtensionWriter::stopWriteRspTimer(const uint8_t *pRspBuffer,
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Enter cmdGid:%d, cmdOid:%d, rspGid:%d, rspOid:%d,",
                    __func__, cmdGid, cmdOid, rspGid, rspOid);
-    if (cmdGid == rspGid && cmdOid == rspOid) {
-      mWriteRspTimer.kill();
-    }
+    if (cmdGid == rspGid && cmdOid == rspOid && mWriteRspTimerId != 0)
+      mWriteRspTimer.kill(&mWriteRspTimerId);
   }
 }
