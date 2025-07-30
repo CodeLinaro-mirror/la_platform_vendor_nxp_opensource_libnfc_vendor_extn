@@ -28,7 +28,8 @@
 #include "NfcConfig.h"
 
 #include <android/binder_manager.h>
-#include <vendor/nxp/nxpnfc/2.0/INxpNfc.h>
+#include <vendor/nxp/hardware/nfc/2.0/INqNfc.h>
+#include <hidl/LegacySupport.h>
 
 #if __has_include("aidl/vendor/nxp/nxpnfc_aidl/INxpNfc.h")
 #include <aidl/vendor/nxp/nxpnfc_aidl/INxpNfc.h>
@@ -37,11 +38,11 @@
 #endif
 
 using android::sp;
-using INxpNfc = vendor::nxp::nxpnfc::V2_0::INxpNfc;
+using INqNfc = vendor::nxp::hardware::nfc::V2_0::INqNfc;
 using INxpNfcAidl = ::aidl::vendor::nxp::nxpnfc_aidl::INxpNfc;
 
 struct NxpNfcHal {
-  sp<INxpNfc> halNxpNfc;
+  sp<INqNfc> mNqHal_2_0;
   shared_ptr<INxpNfcAidl> aidlHalNxpNfc;
 };
 
@@ -63,7 +64,7 @@ PlatformAbstractionLayer::~PlatformAbstractionLayer() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
   ConfigHandler::finalize();
   mConfigHandler = nullptr;
-  mNxpNfcHal.halNxpNfc = nullptr;
+  mNxpNfcHal.mNqHal_2_0= nullptr;
   mNxpNfcHal.aidlHalNxpNfc = nullptr;
 }
 
@@ -82,15 +83,15 @@ void PlatformAbstractionLayer::getNxpNfcHal() {
   if (mNxpNfcHal.aidlHalNxpNfc == nullptr) {
     NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s: HIDL INxpNfc::tryGetService()", __func__);
-    mNxpNfcHal.halNxpNfc = INxpNfc::tryGetService();
-    if (mNxpNfcHal.halNxpNfc != nullptr) {
+    mNxpNfcHal.mNqHal_2_0 = INqNfc::tryGetService();
+    if (mNxpNfcHal.mNqHal_2_0 != nullptr) {
       NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
                      "%s: INxpNfc::getService() returned %p (%s)", __func__,
-                     mNxpNfcHal.halNxpNfc.get(),
-                     (mNxpNfcHal.halNxpNfc->isRemote() ? "remote" : "local"));
+                     mNxpNfcHal.mNqHal_2_0.get(),
+                     (mNxpNfcHal.mNqHal_2_0->isRemote() ? "remote" : "local"));
     }
   } else {
-    mNxpNfcHal.halNxpNfc = nullptr;
+    mNxpNfcHal.mNqHal_2_0 = nullptr;
     NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s: INxpNfcAidl::fromBinder returned", __func__);
   }
@@ -244,8 +245,8 @@ bool PlatformAbstractionLayer::setVendorParam(const std::string& paramKey,
   bool status = false;
   if (mNxpNfcHal.aidlHalNxpNfc != nullptr) {
     mNxpNfcHal.aidlHalNxpNfc->setVendorParam(paramKey, std::move(paramValue), &status);
-  } else if (mNxpNfcHal.halNxpNfc != nullptr) {
-    status = mNxpNfcHal.halNxpNfc->setVendorParam(paramKey, std::move(paramValue));
+  } else if (mNxpNfcHal.mNqHal_2_0 != nullptr) {
+    status = mNxpNfcHal.mNqHal_2_0->setVendorParam(paramKey, std::move(paramValue));
   } else {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to setVendorParam!!! '%s' ", __func__,
@@ -270,8 +271,8 @@ string PlatformAbstractionLayer::getVendorParam(const std::string& paramKey) {
   string paramValue;
   if (mNxpNfcHal.aidlHalNxpNfc != nullptr) {
     mNxpNfcHal.aidlHalNxpNfc->getVendorParam(paramKey, &paramValue);
-  } else if (mNxpNfcHal.halNxpNfc != nullptr) {
-    mNxpNfcHal.halNxpNfc->getVendorParam(paramKey, HalGetProperty_cb);
+  } else if (mNxpNfcHal.mNqHal_2_0 != nullptr) {
+    mNxpNfcHal.mNqHal_2_0->getVendorParam(paramKey, HalGetProperty_cb);
     paramValue = propVal;
     propVal.assign("");
   } else {
