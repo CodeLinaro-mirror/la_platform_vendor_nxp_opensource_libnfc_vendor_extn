@@ -81,7 +81,7 @@ cc_defaults {
 
 cc_library_shared {
     name: "libnfc_vendor_extn_sys",
-    stem: "libnfc_vendor_extn",
+    stem: "libnfc_vendor_extn_nxp",
     enabled: true,
     defaults: [
         "extn_sys_defaults",
