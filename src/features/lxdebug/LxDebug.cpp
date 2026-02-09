@@ -29,13 +29,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-LxDebug *LxDebug::instance = nullptr;
+using std::vector;
+std::unique_ptr<LxDebug> LxDebug::instance = nullptr;
 
 LxDebug *LxDebug::getInstance() {
-  if (instance == nullptr) {
-    instance = new LxDebug();
+  if (!instance) {
+    instance = std::unique_ptr<LxDebug>(new LxDebug());
   }
-  return instance;
+  return instance.get();
 }
 
 void LxDebug::handleEFDMModeSet(bool mode) { mIsEFDMStarted = mode; }
@@ -44,8 +45,9 @@ EfdmStatus_t LxDebug::isFieldDetectEnabledFromConfig() {
   uint8_t extended_field_mode = 0x00;
   const uint8_t EXTENDED_FIELD_TAG_WITHOUT_CMA_ENABLE = 0x01;
   const uint8_t EXTENDED_FIELD_TAG_WITH_CMA_ENABLE = 0x03;
-  if (GetNxpNumValue(NAME_NXP_EXTENDED_FIELD_DETECT_MODE, &extended_field_mode,
-                     sizeof(extended_field_mode))) {
+  if (PlatformAbstractionLayer::getInstance()->palGetNxpNumValue(
+          NAME_NXP_EXTENDED_FIELD_DETECT_MODE, &extended_field_mode,
+          sizeof(extended_field_mode))) {
     if (extended_field_mode == EXTENDED_FIELD_TAG_WITHOUT_CMA_ENABLE ||
         extended_field_mode == EXTENDED_FIELD_TAG_WITH_CMA_ENABLE) {
       return EFDM_ENABLED;
@@ -59,13 +61,13 @@ EfdmStatus_t LxDebug::isFieldDetectEnabledFromConfig() {
 bool LxDebug::isEFDMStarted() { return mIsEFDMStarted; }
 
 NFCSTATUS LxDebug::processRfDiscCmd(vector<uint8_t> &rfDiscCmd) {
-  uint8_t NCI_EFDM_PAYLOAD_LEN = 2;
-  uint8_t NCI_RF_DISC_PAYLOAD_LEN_INDEX = 2;
-  uint8_t NCI_RF_DISC_NUM_OF_CONFIG_INDEX = 3;
+  const uint8_t NCI_EFDM_PAYLOAD_LEN = 2;
+  const uint8_t NCI_RF_DISC_PAYLOAD_LEN_INDEX = 2;
+  const uint8_t NCI_RF_DISC_NUM_OF_CONFIG_INDEX = 3;
   NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "LxDebug %s Entry ", __func__);
 
   if (rfDiscCmd.size() > 1) {
-    uint16_t gidOid = ((rfDiscCmd[0] << 8) | rfDiscCmd[1]);
+    const uint16_t gidOid = ((rfDiscCmd[0] << 8) | rfDiscCmd[1]);
     if (gidOid == NCI_RF_DISC_CMD_GID_OID) {
       /* consider listen is already removed from the command */
       rfDiscCmd[NCI_RF_DISC_PAYLOAD_LEN_INDEX] += NCI_EFDM_PAYLOAD_LEN;

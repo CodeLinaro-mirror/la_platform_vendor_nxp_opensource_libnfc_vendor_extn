@@ -47,14 +47,14 @@ public:
    * @return void
    *
    */
-  void requestHALcontrol();
+  void requestHalControl();
   /**
    * @brief This function can be used by HAL to release the control of
    *        NFCC back to libnfc-nci.
    * @return void
    *
    */
-  void releaseHALcontrol();
+  void releaseHalControl();
   /**
    * @brief This function write the data to NFCC through physical
    *        interface (e.g. I2C) using the NFCC driver interface.
@@ -72,7 +72,7 @@ public:
   NFCSTATUS write(const uint8_t *pBuffer, uint16_t wLength,
                   int timeout = NXP_EXTNS_WRITE_RSP_TIMEOUT_IN_MS);
   /**
-   * @brief updates the write completeion callback status
+   * @brief updates the write completion callback status
    * @param status specifies status of write written to controller
    * @return returns void
    *
@@ -83,7 +83,7 @@ public:
    * @return returns void
    *
    */
-  void onhalControlGrant();
+  void onHalControlGrant();
   /**
    * @brief stops the response timer started for write packet
    *        sent to controller
@@ -99,22 +99,36 @@ public:
    */
   static inline void finalize() {
     if (sNfcExtensionWriter != nullptr) {
-      delete (sNfcExtensionWriter);
-      sNfcExtensionWriter = nullptr;
+      sNfcExtensionWriter.reset();
     }
   }
 
-std::vector<uint8_t> lastNciCmd;
+  // Setter method for lastNciCmd
+  void setLastNciCmd(const std::vector<uint8_t>& cmd) {
+    lastNciCmd = cmd;
+  }
+
+  // Getter method for lastNciCmd
+  const std::vector<uint8_t>& getLastNciCmd() const {
+    return lastNciCmd;
+  }
+
+
+
 private:
-  static NfcExtensionWriter *sNfcExtensionWriter;
+  std::vector<uint8_t> lastNciCmd;
+  static std::unique_ptr<NfcExtensionWriter> sNfcExtensionWriter;
   NfcExtensionWriter();
   ~NfcExtensionWriter();
   PalIntervalTimer mWriteRspTimer;
   PalIntervalTimer mHalCtrlTimer;
   timer_t mWriteRspTimerId = 0;
   timer_t mHalCtrlTimerId = 0;
+  static void writeRspTimeoutCbk(union sigval val);  // Static callback
+  static void halRequestControlTimeoutCbk(union sigval val);
   void stopHalCtrlTimer();
   std::vector<uint8_t> cmdData;
+  friend struct std::default_delete<NfcExtensionWriter>;
 };
 
 #endif // NFC_EXTENSION_WRITER_H

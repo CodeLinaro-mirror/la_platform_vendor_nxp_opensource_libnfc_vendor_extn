@@ -27,22 +27,26 @@
 #include <phNxpLog.h>
 
 using android::base::WriteStringToFile;
+using std::vector;
 
-TransitConfigHandler *TransitConfigHandler::instance = nullptr;
+std::unique_ptr<TransitConfigHandler> TransitConfigHandler::instance = nullptr;
 
 TransitConfigHandler::TransitConfigHandler() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  mStoredConfig.clear();
 }
 
 TransitConfigHandler::~TransitConfigHandler() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  mStoredConfig.clear();
 }
 
 TransitConfigHandler *TransitConfigHandler::getInstance() {
-  if (instance == nullptr) {
-    instance = new TransitConfigHandler();
+  if (!instance) {
+    instance =
+        std::unique_ptr<TransitConfigHandler>(new TransitConfigHandler());
   }
-  return instance;
+  return instance.get();
 }
 
 void TransitConfigHandler::onFeatureStart() {
@@ -56,13 +60,28 @@ void TransitConfigHandler::onFeatureEnd() {
   mConfigPkt.clear();
 }
 
-bool TransitConfigHandler::updateVendorConfig(vector<uint8_t> mConfigPkt) {
-  std::string vendorNciConfigPath = "/data/vendor/nfc/libnfc-nci-update.conf";
-  bool status = false;
-  if (mConfigPkt[4] > 0) {
-    vector<uint8_t> configVect(mConfigPkt.begin() + 5, mConfigPkt.end());
-    std::string configStr(configVect.begin(), configVect.end());
+bool TransitConfigHandler::storeVendorConfig(vector<uint8_t> configPkt) {
+  if ((configPkt.size() < MIN_TRANSIT_HEADER_SIZE) ||
+      (configPkt[CONFIG_LEN_INDEX] < 3)) {
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+                   "TransitConfigHandler::%s invalid command", __func__);
+    mStoredConfig.clear();
+    return false;
+  }
+  mStoredConfig.insert(mStoredConfig.end(), configPkt.begin() + 6,
+                       configPkt.end());
+  return true;
+}
 
+bool TransitConfigHandler::updateVendorConfig(vector<uint8_t> configPkt) {
+  const std::string vendorNciConfigPath = "/data/vendor/nfc/libnfc-nci-update.conf";
+  bool status = false;
+
+  if (configPkt.size() > 0) {
+    const std::string configStr(configPkt.begin(), configPkt.end());
+    NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
+                   "TransitConfigHandler::%s configStr: %s", __func__,
+                   configStr.c_str());
     if (WriteStringToFile(configStr, vendorNciConfigPath)) {
       status = true;
       NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
@@ -85,6 +104,7 @@ bool TransitConfigHandler::updateVendorConfig(vector<uint8_t> mConfigPkt) {
                      __func__, vendorNciConfigPath.c_str());
     }
   }
+  mStoredConfig.clear();
   return status;
 }
 
@@ -92,7 +112,8 @@ NFCSTATUS TransitConfigHandler::handleVendorNciMessage(uint16_t dataLen,
                                                        const uint8_t *pData) {
   mConfigPkt.clear();
   mConfigPkt.assign(pData, pData + dataLen);
-  uint8_t subOid = pData[SUB_GID_OID_INDEX] & 0x0F;
+  const uint8_t subOid = pData[SUB_GID_OID_INDEX] & 0x0F;
+  bool rspStatus = true;
   NfcExtensionController::getInstance()->switchEventHandler(
       HandlerType::TRANSIT);
 
@@ -111,23 +132,35 @@ NFCSTATUS TransitConfigHandler::handleVendorNciMessage(uint16_t dataLen,
       NCI_PROP_RSP_VAL, NCI_ROW_PROP_OID_VAL, PAYLOAD_TWO_LEN,
       RF_REGISTER_SUB_GIDOID, RESPONSE_STATUS_FAILED};
 
+  rspStatus = storeVendorConfig(mConfigPkt);
+
   if (subOid == TRANSIT_OID) {
-    if (updateVendorConfig(mConfigPkt)) {
+    if (mConfigPkt[PBF_INDEX] == 0x00) {
+      rspStatus = updateVendorConfig(mStoredConfig);
+      mStoredConfig.clear();
+    }
+    if (rspStatus) {
       PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
           sizeof(TRANSIT_NCI_VENDOR_RSP_SUCCESS),
           TRANSIT_NCI_VENDOR_RSP_SUCCESS);
     } else {
+      mStoredConfig.clear();
       PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
           sizeof(TRANSIT_NCI_VENDOR_RSP_FAILURE),
           TRANSIT_NCI_VENDOR_RSP_FAILURE);
     }
   } else if (subOid == RF_REGISTER_OID) {
-    if (RfConfigManager::getInstance()->checkUpdateRfRegisterConfig(
-            mConfigPkt)) {
+    if (mConfigPkt[PBF_INDEX] == 0x00) {
+      rspStatus = RfConfigManager::getInstance()->checkUpdateRfRegisterConfig(
+          mStoredConfig);
+      mStoredConfig.clear();
+    }
+    if (rspStatus) {
       PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
           sizeof(RF_REGISTER_NCI_VENDOR_RSP_SUCCESS),
           RF_REGISTER_NCI_VENDOR_RSP_SUCCESS);
     } else {
+      mStoredConfig.clear();
       PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
           sizeof(RF_REGISTER_NCI_VENDOR_RSP_FAILURE),
           RF_REGISTER_NCI_VENDOR_RSP_FAILURE);
@@ -141,6 +174,6 @@ NFCSTATUS TransitConfigHandler::handleVendorNciRspNtf(uint16_t dataLen,
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                  "TransitConfigHandler::%s Enter dataLen:%d", __func__,
                  dataLen);
-  std::vector<uint8_t> pRspVec(pData, pData + dataLen);
+  const std::vector<uint8_t> pRspVec(pData, pData + dataLen);
   return RfConfigManager::getInstance()->processRsp(pRspVec);
 }

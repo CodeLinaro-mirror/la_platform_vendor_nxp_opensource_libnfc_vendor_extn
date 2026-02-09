@@ -2,7 +2,7 @@
  *
  *  The original Work has been changed by NXP.
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -29,7 +29,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-Mpos *Mpos::instance = nullptr;
+std::unique_ptr<Mpos> Mpos::instance = nullptr;
+
+#define NFCEE_DISC_REQ_ADD 0x00
+#define NFCEE_DISC_REQ_REMOVE 0x01
+#define NFCEE_DISC_REQ_UNKNOWN 0x02
+#define NFCEE_ID_ESE 0xC0
 
 Mpos::Mpos() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
@@ -46,13 +51,16 @@ Mpos::Mpos() {
 Mpos::~Mpos() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
   mState = MPOS_STATE_UNKNOWN;
+  tagOperationTimer.kill(&tagOperationTimerId);
+  tagRemovalTimer.kill(&tagRemovalTimerId);
+  startStopGuardTimer.kill(&startStopGuardTimerId);
 }
 
 Mpos *Mpos::getInstance() {
-  if (instance == nullptr) {
-    instance = new Mpos();
+  if (!instance) {
+    instance = std::unique_ptr<Mpos>(new Mpos());
   }
-  return instance;
+  return instance.get();
 }
 
 void Mpos::updateState(ScrState_t state) {
@@ -81,14 +89,14 @@ static void notifyReaderModeActionEvt(uint8_t ntfType) {
 
 static bool isValidNciConfig(const uint8_t *buffer, size_t length) {
   uint8_t selectProfile[] = {0x20, 0x02, 0x05, 0x01, 0xA0, 0x44, 0x01, 0x00};
-  size_t expectedLength = sizeof(selectProfile);
+  const size_t expectedLength = sizeof(selectProfile);
   if (length != expectedLength) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "Error: Buffer length mismatch.");
     return false;
   }
 
   // Compare the buffer with the expected NCI config
-  if (PlatformAbstractionLayer::getInstance()->palMemcmp(buffer, selectProfile,
+  if (PlatformAbstractionLayer::getInstance()->palMemCmp(buffer, selectProfile,
                                                          expectedLength) == 0) {
     return true;
   } else {
@@ -98,30 +106,30 @@ static bool isValidNciConfig(const uint8_t *buffer, size_t length) {
 }
 
 static void switchToDefaultHandler() {
-  NfcExtensionWriter::getInstance()->releaseHALcontrol();
+  NfcExtensionWriter::getInstance()->releaseHalControl();
   NfcExtensionController::getInstance()->switchEventHandler(
       HandlerType::DEFAULT);
 }
 
 static void sendSelectProfileCmd() {
-  uint8_t selProfileCnfig[SET_CONFIG_BUFF_MAX_SIZE];
-  long bufflen = SET_CONFIG_BUFF_MAX_SIZE;
+  uint8_t selProfileConfig[SET_CONFIG_BUFF_MAX_SIZE];
+  const long bufflen = SET_CONFIG_BUFF_MAX_SIZE;
   long retlen = 0;
-  bool isfound =
+  const bool isFound =
       PlatformAbstractionLayer::getInstance()->palGetNxpByteArrayValue(
-          NAME_NXP_PROP_RESET_EMVCO_CMD, (char *)selProfileCnfig, bufflen,
+          NAME_NXP_PROP_RESET_EMVCO_CMD, reinterpret_cast<char *>(selProfileConfig), bufflen,
           &retlen);
 
-  if (isfound && isValidNciConfig(selProfileCnfig, bufflen)) {
-    selProfileCnfig[bufflen - 1] = 0x01;
+  if (isFound && isValidNciConfig(selProfileConfig, bufflen)) {
+    selProfileConfig[bufflen - 1] = 0x01;
     Mpos::getInstance()->updateState(
         MPOS_STATE_WAIT_FOR_PROFILE_SELECT_RESPONSE);
-    NFC_WRITE(selProfileCnfig, bufflen);
+    NFC_WRITE(selProfileConfig, bufflen);
   } else {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "SWP READER - START_FAIL");
     Mpos::getInstance()->updateState(MPOS_STATE_IDLE);
     notifyReaderModeActionEvt(ACTION_SE_READER_TAG_DISCOVERY_START_FAILED);
-    NfcExtensionWriter::getInstance()->releaseHALcontrol();
+    NfcExtensionWriter::getInstance()->releaseHalControl();
   }
 }
 
@@ -155,24 +163,26 @@ static void notifyRfDiscoveryStopped() {
       &Mpos::getInstance()->tagRemovalTimerId);
   Mpos::getInstance()->tagOperationTimer.kill(
       &Mpos::getInstance()->tagOperationTimerId);
+  Mpos::getInstance()->mRecoveryTimer.kill(
+      &Mpos::getInstance()->mRecoveryTimerId);
   NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "SWP READER - STOP_SUCCESS");
   notifyReaderModeActionEvt(ACTION_SE_READER_STOPPED);
 }
 
 static void sendDeselectProfileCmd() {
-  uint8_t selProfileCnfig[SET_CONFIG_BUFF_MAX_SIZE];
-  long bufflen = SET_CONFIG_BUFF_MAX_SIZE;
+  uint8_t selProfileConfig[SET_CONFIG_BUFF_MAX_SIZE];
+  const long bufflen = SET_CONFIG_BUFF_MAX_SIZE;
   long retlen = 0;
-  bool isfound =
+  const bool isFound =
       PlatformAbstractionLayer::getInstance()->palGetNxpByteArrayValue(
-          NAME_NXP_PROP_RESET_EMVCO_CMD, (char *)selProfileCnfig, bufflen,
+          NAME_NXP_PROP_RESET_EMVCO_CMD, reinterpret_cast<char *>(selProfileConfig), bufflen,
           &retlen);
 
-  if (isfound && isValidNciConfig(selProfileCnfig, bufflen)) {
-    selProfileCnfig[bufflen - 1] = 0x00;
+  if (isFound && isValidNciConfig(selProfileConfig, bufflen)) {
+    selProfileConfig[bufflen - 1] = 0x00;
     Mpos::getInstance()->updateState(
         MPOS_STATE_WAIT_FOR_PROFILE_DESELECT_CFG_RSP);
-    NFC_WRITE(selProfileCnfig, bufflen);
+    NFC_WRITE(selProfileConfig, bufflen);
   } else {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "SWP READER - REQUESTED_FAIL");
     Mpos::getInstance()->updateState(MPOS_STATE_IDLE);
@@ -200,12 +210,45 @@ static void notifySeReaderRestarted() {
 }
 
 NFCSTATUS Mpos::processMposNciRspNtf(const std::vector<uint8_t> &pData) {
-  ScrState_t state = getScrState(pData);
+  const ScrState_t state = getScrState(pData);
   if (state == MPOS_STATE_UNKNOWN) {
     return NFCSTATUS_EXTN_FEATURE_FAILURE;
   }
   updateState(state);
   return processMposEvent(state);
+}
+
+uint8_t Mpos::parseNfceeDiscReqNtf(const std::vector<uint8_t> &pData) {
+  constexpr uint8_t TLV_LEN = 0x03;
+  uint8_t index = 3;
+  if ((pData.size() < (NCI_HEADER_LEN + 1)) ||
+      (pData[2] != (pData.size() - NCI_HEADER_LEN))) {
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: Invalid packet", __func__)
+    return NFCEE_DISC_REQ_UNKNOWN;
+  }
+  uint8_t numOfInfoEntry = pData[index++];
+  while (numOfInfoEntry > 0) {
+    if ((index + 1) > pData.size()) {
+      // Expect at least tag and len field
+      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: Invalid packet", __func__);
+      return NFCEE_DISC_REQ_UNKNOWN;
+    }
+    uint8_t type = pData[index++];
+    uint8_t len = pData[index++];
+    if ((index + len) > pData.size()) {
+      // Make sure value length is valid
+      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: Invalid packet", __func__);
+      return NFCEE_DISC_REQ_UNKNOWN;
+    }
+    std::vector<uint8_t> value((pData.data() + index),
+                               (pData.data() + index + len));
+    index += len;
+    numOfInfoEntry--;
+    if (len == TLV_LEN && value[0] == NFCEE_ID_ESE) {
+      return type;
+    }
+  }
+  return NFCEE_DISC_REQ_UNKNOWN;
 }
 
 ScrState_t Mpos::getScrState(const std::vector<uint8_t> &pData) {
@@ -214,18 +257,41 @@ ScrState_t Mpos::getScrState(const std::vector<uint8_t> &pData) {
     return MPOS_STATE_UNKNOWN;
   }
 
-  uint16_t mGidOid = ((pData[0] << 8) | pData[1]);
+  const uint16_t mGidOid = ((pData[0] << 8) | pData[1]);
 
   switch (mGidOid) {
-  case NCI_DISC_REQ_NTF_GID_OID:
+  case NCI_DISC_REQ_NTF_GID_OID: {
+    uint8_t nfceeDiscReqType = parseNfceeDiscReqNtf(pData);
+    if (nfceeDiscReqType != NFCEE_DISC_REQ_ADD &&
+        nfceeDiscReqType != NFCEE_DISC_REQ_REMOVE) {
+      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
+                     "%s: NFCEE_DISC_REQ_NTF is not for ESE, Ignoring",
+                     __func__);
+      return MPOS_STATE_UNKNOWN;
+    }
     switch (mState) {
     case MPOS_STATE_START_IN_PROGRESS:
-      return MPOS_STATE_REQUEST_HAL_CONTROL;
+      if (nfceeDiscReqType == NFCEE_DISC_REQ_ADD) {
+        return MPOS_STATE_REQUEST_HAL_CONTROL;
+      } else {
+        return MPOS_STATE_UNKNOWN;
+      }
     case MPOS_STATE_WAIT_FOR_INTERFACE_ACTIVATION:
     case MPOS_STATE_RF_DISCOVERY_REQUEST_REMOVE:
-      return MPOS_STATE_NOTIFY_STOP_RF_DISCOVERY;
-    case MPOS_STATE_WAIT_FOR_RF_DEACTIVATION:
-      return MPOS_STATE_SE_READER_STOPPED;
+      if (nfceeDiscReqType == NFCEE_DISC_REQ_REMOVE) {
+        return MPOS_STATE_NOTIFY_STOP_RF_DISCOVERY;
+      } else {
+        return MPOS_STATE_UNKNOWN;
+      }
+    case MPOS_STATE_RECOVERY_ON_EXT_FIELD_DETECT:
+      // Mpos stop called while recovery is ongoing
+      // Discovery stop is already called by recovery hence move to
+      // MPOS_STATE_SE_READER_STOPPED.
+      if (nfceeDiscReqType == NFCEE_DISC_REQ_REMOVE) {
+        return MPOS_STATE_SE_READER_STOPPED;
+      } else {
+        return MPOS_STATE_UNKNOWN;
+      }
     case MPOS_STATE_SE_READER_STOPPED:
     case MPOS_STATE_IDLE:
     case MPOS_STATE_GENERIC_NTF:
@@ -234,7 +300,7 @@ ScrState_t Mpos::getScrState(const std::vector<uint8_t> &pData) {
       break;
     }
     break;
-
+  }
   case NCI_SET_CONFIG_RSP_GID_OID:
     switch (mState) {
     case MPOS_STATE_WAIT_FOR_PROFILE_SELECT_RESPONSE:
@@ -283,7 +349,7 @@ ScrState_t Mpos::getScrState(const std::vector<uint8_t> &pData) {
     }
     break;
   case NCI_GENERIC_ERR_NTF_GID_OID:{
-    uint16_t status = pData[3];
+    const uint16_t status = pData[3];
     if (((mState == MPOS_STATE_WAIT_FOR_INTERFACE_ACTIVATION) ||
         (mState == MPOS_STATE_GENERIC_ERR_NTF)) &&
         (status == NCI_TAG_COLLISION_DETECTED)) {
@@ -298,10 +364,27 @@ ScrState_t Mpos::getScrState(const std::vector<uint8_t> &pData) {
     break;
   }
   case NCI_DATA_PKT_RSP_GID_OID: {
-    if ((isSeReaderRestarted(pData) == true) && (mState != MPOS_STATE_IDLE)) {
-      return MPOS_STATE_DISCOVERY_RESTARTED;
-    } else {
+    if (!isSeReaderRestarted(pData)) {
       return MPOS_STATE_UNKNOWN;
+    }
+    switch (mState) {
+    case MPOS_STATE_START_IN_PROGRESS:
+      // Case: mpos start -> nfc reset -> mpos start
+      // Need to go through all stages of mpos
+      return MPOS_STATE_REQUEST_HAL_CONTROL;
+      break;
+    case MPOS_STATE_IDLE:
+      // Case: mpos not active, Ignore
+      return MPOS_STATE_UNKNOWN;
+      break;
+    default:
+      // Case: mpos start -> mpos start
+      // No need to start mpos again, Just change the state
+      if (!isActivatedNfcRcv) {
+        return MPOS_STATE_DISCOVERY_RESTARTED;
+      } else {
+        return MPOS_STATE_UNKNOWN;
+      }
     }
     break;
   }
@@ -324,6 +407,7 @@ void Mpos::cardTapTimeoutHandler(union sigval val) {
 void Mpos::cardRemovalTimeoutHandler(union sigval val) {
   UNUSED_PROP(val);
   NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "SWP READER - REMOVE_CARD");
+  getInstance()->tagRemovalTimer.kill(&getInstance()->tagRemovalTimerId);
 
   notifyReaderModeActionEvt(ACTION_SE_READER_TAG_REMOVE_TIMEOUT);
 
@@ -338,7 +422,7 @@ void Mpos::cardRemovalTimeoutHandler(union sigval val) {
       NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s:DISC_NTF_TIMEOUT", __func__);
       NfcExtEventData_t eventData;
       eventData.hal_event = NFCC_HAL_FATAL_ERR_CODE;
-      vendor_nfc_handle_event(HANDLE_HAL_EVENT, &eventData);
+      vendor_nfc_handle_event(HANDLE_HAL_EVENT, eventData);
       abort();
     }
   }
@@ -360,6 +444,8 @@ void Mpos::cardRemovalTimeoutHandler(union sigval val) {
 
 void Mpos::guardTimeoutHandler(union sigval val) {
   UNUSED_PROP(val);
+  getInstance()->startStopGuardTimer.kill(
+      &getInstance()->startStopGuardTimerId);
   getInstance()->processMposEvent(getInstance()->lastScrState);
 }
 
@@ -369,16 +455,16 @@ bool Mpos::isExternalFieldDetected(const std::vector<uint8_t> &pData) {
   uint8_t numOfParams = pData[index++];
   while (numOfParams > 0) {
     // Parse all TLVS
-    uint8_t tag = pData[index++];
-    uint8_t len = pData[index++];
+    const uint8_t tag = pData[index++];
+    const uint8_t len = pData[index++];
     std::vector<uint8_t> value((pData.data() + index),
                                (pData.data() + index + len));
     index += len;
     numOfParams--;
-    if (tag == (uint8_t)NfcCorePropRFMgmtSysGenInfoTags::EMVCO_PCD &&
+    if (tag == static_cast<uint8_t>(NfcCorePropRFMgmtSysGenInfoTags::EMVCO_PCD) &&
         len == 0x01 &&
-        value[0] == (uint8_t)NfcCorePropRfMgmtSysGenInfoValues::
-                        EXTENDED_FIELD_DETECTED_DURING_POLL) {
+        value[0] == static_cast<uint8_t>(NfcCorePropRfMgmtSysGenInfoValues::
+                        EXTENDED_FIELD_DETECTED_DURING_POLL)) {
       return true;
     }
   }
@@ -388,9 +474,15 @@ bool Mpos::isExternalFieldDetected(const std::vector<uint8_t> &pData) {
 void Mpos::recoveryTimeoutHandler(union sigval val) {
   UNUSED_PROP(val);
   NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "MPOS RECOVERY WAIT COMPLETED");
+  getInstance()->mRecoveryTimer.kill(&getInstance()->mRecoveryTimerId);
   NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "Restarting Rf Discovery for Mpos");
-  getInstance()->updateState(MPOS_STATE_WAIT_FOR_RF_DISCOVERY_RSP);
-  notifyReaderModeActionEvt(ACTION_SE_READER_START_RF_DISCOVERY);
+  if (getInstance()->mState == MPOS_STATE_RECOVERY_ON_EXT_FIELD_DETECT) {
+    getInstance()->updateState(MPOS_STATE_WAIT_FOR_RF_DISCOVERY_RSP);
+    notifyReaderModeActionEvt(ACTION_SE_READER_START_RF_DISCOVERY);
+  } else {
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: Invalid state returning",
+                   __func__);
+  }
   return;
 }
 
@@ -401,8 +493,8 @@ bool Mpos::isSeReaderRestarted(const std::vector<uint8_t> &pData) {
   }
   /* Move the index forward by 5 bytes (3bytes NCI header +
    2bytes pipeID, Cmd, instruction and length field*/
-  uint8_t aid = pData[5];
-  uint8_t aidLength = pData[6];
+  const uint8_t aid = pData[5];
+  const uint8_t aidLength = pData[6];
 
   if ((aid != NCI_AID_VAL) || (aidLength != NCI_AID_LEN)) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
@@ -411,8 +503,8 @@ bool Mpos::isSeReaderRestarted(const std::vector<uint8_t> &pData) {
   }
   /* Move the index forward by 7 bytes (3bytes NCI header +
    2bytes pipeID & other + 2bytes AID & length field )*/
-  uint8_t paramType = pData[7 + aidLength];
-  uint8_t paramLength = pData[8 + aidLength];
+  const uint8_t paramType = pData[7 + aidLength];
+  const uint8_t paramLength = pData[8 + aidLength];
   if ((paramType != NCI_PARAM_TYPE) || (paramLength != NCI_PARAM_TYPE_LEN)) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "Unexpected ParamType[0x%X] or Len[0x%X] \n", paramType,
@@ -422,9 +514,9 @@ bool Mpos::isSeReaderRestarted(const std::vector<uint8_t> &pData) {
 
   /* Move the index forward by 9 bytes (3bytes NCI header +
    2bytes pipeID & other + 2bytes AID & length field + 2bytes paramType & len)*/
-  uint8_t Event = pData[9 + aidLength];
-  uint8_t Version = pData[10 + aidLength];
-  uint8_t Code = pData[11 + aidLength];
+  const uint8_t Event = pData[9 + aidLength];
+  const uint8_t Version = pData[10 + aidLength];
+  const uint8_t Code = pData[11 + aidLength];
 
   if ((Event == EVENT_MPOS_RF_ERROR) && (Version == EVENT_MPOS_RF_VERSION) &&
       (Code == EVENT_MPOS_RDR_MODE_RESTART)) {
@@ -474,7 +566,7 @@ NFCSTATUS Mpos::processMposEvent(ScrState_t state) {
 
   switch (state) {
   case MPOS_STATE_REQUEST_HAL_CONTROL: {
-    NfcExtensionWriter::getInstance()->requestHALcontrol();
+    NfcExtensionWriter::getInstance()->requestHalControl();
     return NFCSTATUS_EXTN_FEATURE_SUCCESS;
   }
   case MPOS_STATE_SEND_PROFILE_SELECT_CONFIG_CMD: {
@@ -489,7 +581,7 @@ NFCSTATUS Mpos::processMposEvent(ScrState_t state) {
   }
   case MPOS_STATE_NOTIFY_DISCOVER_MAP_RSP: {
     updateState(MPOS_STATE_WAIT_FOR_RF_DISCOVERY_RSP);
-    NfcExtensionWriter::getInstance()->releaseHALcontrol();
+    NfcExtensionWriter::getInstance()->releaseHalControl();
     notifyReaderModeActionEvt(ACTION_SE_READER_START_RF_DISCOVERY);
     return NFCSTATUS_EXTN_FEATURE_SUCCESS;
   }
@@ -499,7 +591,9 @@ NFCSTATUS Mpos::processMposEvent(ScrState_t state) {
   }
   case MPOS_STATE_TRANSACTION_STARTED: {
     notifyTagActivated();
-    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+    // Interface Activated Ntf should be propagated to libnfc-nci layer
+    // so that MW state machine will be in sync with FW state machine.
+    return NFCSTATUS_EXTN_FEATURE_FAILURE;
   }
   case MPOS_STATE_NOTIFY_STOP_RF_DISCOVERY: {
     updateState(MPOS_STATE_WAIT_FOR_RF_DEACTIVATION);
@@ -518,12 +612,9 @@ NFCSTATUS Mpos::processMposEvent(ScrState_t state) {
   case MPOS_STATE_SE_READER_STOPPED: {
     mCurrentTimeoutCount = 0x00; /* Card removed - clear the flag*/
     notifyRfDiscoveryStopped();
-    if (isActivatedNfcRcv == false) {
-      return NFCSTATUS_EXTN_FEATURE_FAILURE;
-    } else {
-      isActivatedNfcRcv = false;
-      return NFCSTATUS_EXTN_FEATURE_SUCCESS;
-    }
+    isActivatedNfcRcv = false;
+    // DEACTIVATE_RSP/NTF should be propagated to libnfc-nci layer.
+    return NFCSTATUS_EXTN_FEATURE_FAILURE;
   }
   case MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD: {
     sendDeselectProfileCmd();
@@ -562,6 +653,8 @@ NFCSTATUS Mpos::processMposEvent(ScrState_t state) {
     NXPLOG_EXTNS_D(
         NXPLOG_ITEM_NXP_GEN_EXTN,
         "EXTERNAL FIELD DETECTED DURING POLL, STOPPING RF DISCOVERY");
+    tagOperationTimer.kill(&tagOperationTimerId);
+    tagRemovalTimer.kill(&tagRemovalTimerId);
     updateState(MPOS_STATE_RECOVERY_ON_EXT_FIELD_DETECT);
     notifyReaderModeActionEvt(ACTION_SE_READER_STOP_RF_DISCOVERY);
     return NFCSTATUS_EXTN_FEATURE_SUCCESS;

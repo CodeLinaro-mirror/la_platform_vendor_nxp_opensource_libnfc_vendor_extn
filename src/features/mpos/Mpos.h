@@ -2,7 +2,7 @@
  *
  *  The original Work has been changed by NXP.
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -56,7 +56,7 @@ constexpr uint8_t NCI_PARAM_TYPE_LEN = 0x03;
 /**
  * @brief Enum representing various states of the Secure Reader (SCR) process.
  */
-typedef enum {
+typedef enum : uint8_t {
   /* Initial state, no operation in progress */
   MPOS_STATE_IDLE = 0,
   /* mPOS start request accepted, waiting for HAL granted event */
@@ -123,7 +123,7 @@ typedef enum {
  * @brief Enum representing various action events in Secure Reader
  * notifications.
  */
-typedef enum {
+typedef enum : uint8_t {
   ACTION_SE_READER_START_RF_DISCOVERY = 0,     /* Start RF discovery */
   ACTION_SE_READER_START_DEFAULT_RF_DISCOVERY, /* Start default RF discovery */
   ACTION_SE_READER_TAG_DISCOVERY_STARTED,      /* Tag discovery started */
@@ -143,12 +143,12 @@ typedef enum {
  */
 class Mpos {
 public:
-  bool isTimerStarted;    /* Flag to check if timer is started */
-  bool isActivatedNfcRcv; /* Flag indicating if NFC activation is received */
   unsigned long tagOperationTimeout; /* Timeout for tag operation */
   PalIntervalTimer tagOperationTimer;   /* Timer for tag operation */
   PalIntervalTimer tagRemovalTimer;     /* Timer for tag removal */
   PalIntervalTimer startStopGuardTimer; /* Timer for start/stop guard */
+  PalIntervalTimer mRecoveryTimer;      /* Mpos recovery timer */
+  timer_t mRecoveryTimerId = 0;         /* Timer ID for recovery timer */
   timer_t tagOperationTimerId = 0;  /* Timer ID for tag operation */
   timer_t tagRemovalTimerId = 0;     /* Timer ID for tag removal */
   timer_t startStopGuardTimerId = 0; /* Timer ID for start/stop guard */
@@ -235,13 +235,32 @@ public:
    */
   static inline void finalize() {
     if (instance != nullptr) {
-      delete (instance);
-      instance = nullptr;
+      instance.reset();
     }
   }
 
+  /**
+   * @brief Set timer status.
+   * @param bool value
+   * @return None
+   */
+  void setTimerStarted(bool value) {
+    isTimerStarted = value;
+  }
+
+  /**
+   * @brief Get timer status.
+   * @return bool
+   */
+  bool getTimerStarted() const {
+    return isTimerStarted;
+  }
+
+
 private:
-  static Mpos *instance; /* Singleton instance of Mpos */
+  bool isTimerStarted;    /* Flag to check if timer is started */
+  bool isActivatedNfcRcv; /* Flag indicating if NFC activation is received */
+  static std::unique_ptr<Mpos> instance; /* Singleton instance of Mpos */
   uint32_t mCurrentTimeoutCount;
 
   Mpos();
@@ -249,6 +268,14 @@ private:
   bool isProcessRdrReq(ScrState_t state);
   std::string scrStateToString(ScrState_t state);
   ScrState_t mState;
+  /**
+   * @brief Parse NFCEE DISC REQ NTF and see if this has valid
+   *        notification for ESE.
+   * @param pData the data buffer
+   * @return disc request type if it found valid ntf
+             Unknown otherwise.
+   */
+  uint8_t parseNfceeDiscReqNtf(const std::vector<uint8_t> &pData);
   /**
    * @brief Checks if external field is detected during Mpos poll
    * @param pData the data buffer
@@ -261,8 +288,7 @@ private:
    * @param sigval val
    */
   static void recoveryTimeoutHandler(union sigval val);
-  PalIntervalTimer mRecoveryTimer;   /* Mpos recovery timer */
-  timer_t mRecoveryTimerId = 0;
   unsigned long recoveryTimeout = 5; /* Recovery Timeout in secs */
+  friend struct std::default_delete<Mpos>;
 };
 #endif // MPOS_H

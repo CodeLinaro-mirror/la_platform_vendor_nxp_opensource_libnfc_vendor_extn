@@ -18,7 +18,9 @@
 #ifndef NXP_FEATURES_H
 #define NXP_FEATURES_H
 
-typedef enum {
+#include <cstdint>
+
+typedef enum : uint8_t {
   DEFAULT_CHIP_TYPE = 0x00,
   pn547C2 = 0x01,
   pn65T,
@@ -36,7 +38,7 @@ typedef enum {
   sn300u
 } tNFC_chipType;
 
-typedef enum {
+typedef enum : uint8_t {
   HW_PN553_A0 = 0x40,
   HW_PN553_B0 = 0x41,
   HW_PN80T_A0 = 0x50,
@@ -58,9 +60,9 @@ typedef enum {
 #define NCI_CMD_RSP_SUCCESS_SW1 0x60
 #define NCI_CMD_RSP_SUCCESS_SW2 0x00
 
-#define GET_FW_ROM_VERSION_NCI_RESP(msg, msg_len) (msg[msg_len - 3])
-#define GET_FW_MAJOR_VERSION_NCI_RESP(msg, msg_len) (msg[msg_len - 2])
-#define GET_HW_VERSION_NCI_RESP(msg, msg_len) (msg[msg_len - 4])
+#define GET_FW_ROM_VERSION_NCI_RESP(msg, msg_len) ((msg)[(msg_len) - 3])
+#define GET_FW_MAJOR_VERSION_NCI_RESP(msg, msg_len) ((msg)[(msg_len) - 2])
+#define GET_HW_VERSION_NCI_RESP(msg, msg_len) ((msg)[(msg_len) - 4])
 
 /*FW ROM CODE VERSION*/
 #define FW_MOBILE_ROM_VERSION_PN553 0x11

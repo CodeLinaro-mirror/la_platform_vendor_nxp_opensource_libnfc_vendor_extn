@@ -87,21 +87,21 @@ std::string findConfigPath() {
 }  // namespace
 
 void NfcConfig::loadConfig() {
-  string config_path = findConfigPath();
+  const string config_path = findConfigPath();
   CHECK(config_path != "");
-  config_.updateNciCfg = false;
+  config_.setValUpdateNciCfg(false);
   config_.parseFromFile(config_path);
   struct stat file_stat;
   // libnfc-nci config overwrite required.
   if (stat(PATH_NCI_UPDATE_CONF, &file_stat) == 0) {
-    config_.updateNciCfg = true;
+    config_.setValUpdateNciCfg(true);
     config_.parseFromFile(PATH_NCI_UPDATE_CONF);
   }
 
 }
 
 NfcConfig& NfcConfig::getInstance() {
-  std::lock_guard<std::mutex> lock(config_mutex);
+  const std::lock_guard<std::mutex> lock(config_mutex);
   static NfcConfig theInstance;
   if (theInstance.config_.isEmpty()) {
     theInstance.loadConfig();

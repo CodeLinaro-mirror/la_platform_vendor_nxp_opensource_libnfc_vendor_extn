@@ -24,6 +24,7 @@
 #include "PlatformAbstractionLayer.h"
 #include <phNxpLog.h>
 
+using std::vector;
 LxDebugHandler::LxDebugHandler() { mLxDebugMngr = LxDebug::getInstance(); }
 
 LxDebugHandler::~LxDebugHandler() { LxDebug::finalize(); }
@@ -52,14 +53,14 @@ NFCSTATUS LxDebugHandler::handleVendorNciMessage(uint16_t dataLen,
   response.push_back(LXDEBUG_SUB_GID);
   response.push_back(RESPONSE_STATUS_OK);
 
-  uint8_t subGid = pData[SUB_GID_OID_INDEX] >> 4;
+  const uint8_t subGid = pData[SUB_GID_OID_INDEX] >> 4;
   if (subGid == LXDEBUG_SUB_GID) {
-    uint8_t subOid = pData[SUB_GID_OID_INDEX] & 0x0F;
+    const uint8_t subOid = pData[SUB_GID_OID_INDEX] & 0x0F;
     status = NFCSTATUS_EXTN_FEATURE_SUCCESS;
     response[SUB_GID_OID_INDEX] = LXDEBUG_SUB_GID << 4 | subOid;
     switch (subOid) {
     case FIELD_DETECT_MODE_SET_SUB_OID: {
-      bool mode =
+      const bool mode =
           (pData[SUB_GID_OID_ACTION_INDEX] == EFDM_ENABLED) ? true : false;
       mLxDebugMngr->handleEFDMModeSet(mode);
       currentHandleType =
@@ -104,22 +105,21 @@ NFCSTATUS LxDebugHandler::handleVendorNciRspNtf(uint16_t dataLen,
 NFCSTATUS LxDebugHandler::processExtnWrite(uint16_t *dataLen, uint8_t *pData) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "LxDebugHandler %s Enter ",
                  __func__);
-  NFCSTATUS status = NFCSTATUS_EXTN_FEATURE_FAILURE;
 
   if (mLxDebugMngr->isEFDMStarted()) {
     vector<uint8_t> rfDiscCmd;
     rfDiscCmd.assign(pData, pData + (*dataLen));
-    status = mLxDebugMngr->processRfDiscCmd(rfDiscCmd);
-    if (status == NFCSTATUS_EXTN_FEATURE_SUCCESS) {
+    if (mLxDebugMngr->processRfDiscCmd(rfDiscCmd) == NFCSTATUS_EXTN_FEATURE_SUCCESS) {
       if (rfDiscCmd.size() <= NCI_MAX_DATA_LEN) {
         copy(rfDiscCmd.begin(), rfDiscCmd.end(), pData);
         *dataLen = rfDiscCmd.size();
+        /* updated command should be send to controller */
+        return NFCSTATUS_EXTN_FEATURE_SUCCESS_CONTINUE;
       } else {
-        status = NFCSTATUS_EXTN_FEATURE_FAILURE;
         NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                        "LxDebugHandler::%s dataLen mismatch", __func__);
       }
     }
   }
-  return status;
+  return NFCSTATUS_EXTN_FEATURE_FAILURE;
 }

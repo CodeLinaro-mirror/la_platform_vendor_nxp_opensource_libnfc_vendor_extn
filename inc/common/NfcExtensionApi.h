@@ -1,6 +1,6 @@
 /**
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -20,6 +20,7 @@
 #define NFC_EXTENSION_API_H
 
 #include "NfcExtensionConstants.h"
+#include "phNfcTypes.h"
 #include <NxpVendorExtn.h>
 #include <cstdint>
 /** \addtogroup NFC_EXTENSION_API_INTERFACE
@@ -46,23 +47,30 @@ bool vendor_nfc_init(VendorExtnCb *vendorExtnCb);
 bool vendor_nfc_de_init();
 
 /**
- * @brief get nfc vendor extention control block
+ * @brief Sending feature specific commands during the NFC Init.
+ * @return true in case of success.
+ *         false in case of failure.
+ *
+ */
+bool configure_vendor_feature();
+/**
+ * @brief get nfc vendor extension control block
  * @return void
  *
  */
 VendorExtnCb *getNfcVendorExtnCb();
 
 /**
- * @brief Handles the nfc event with extenstion feature support
+ * @brief Handles the nfc event with extension feature support
  * @param eventCode event code indicating the functionality
- * @param eventData pointer to data  of the event functionality
+ * @param eventData data functionality
  * @return returns NFCSTATUS_EXTN_FEATURE_SUCCESS, if it is vendor specific
  * feature and it have to be handled by extension library. returns
  * NFCSTATUS_EXTN_FEATURE_FAILURE, if it have to be handled by NFC HAL.
  *
  */
 NFCSTATUS vendor_nfc_handle_event(NfcExtEvent_t eventCode,
-                                  NfcExtEventData_t *eventData);
+                                  NfcExtEventData_t eventData);
 
 /**
  * @brief Before sending the NCI packet to NFCC, phNxpExtn_Write is called
@@ -79,7 +87,7 @@ NFCSTATUS phNxpExtn_Write(uint16_t dataLen, const uint8_t *pData);
 /**
  * @brief This method will be invoked from libnfc-nci vendor extension
  * after reading all the conf defined in AIDL/Hidl Hal.
- * required conf values can be overriden
+ * required conf values can be overridden
  * @param pConfigMap pointer to conf map with name and value as key pair.
  * @return void
  *

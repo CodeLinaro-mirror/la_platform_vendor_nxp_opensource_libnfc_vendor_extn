@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2020, 2023-2025 NXP
+ * Copyright 2010-2020, 2023-2026 NXP
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,9 +17,12 @@
 #ifndef PHNFCTYPES_H
 #define PHNFCTYPES_H
 
+#include "NfcExtensionConstants.h"
 #include <stdint.h>
 
 #define UNUSED_PROP(X) (void)(X);
+
+#define PHNCI_MAX_DATA_LEN 300
 
 typedef uint16_t NFCSTATUS; /* Return values */
 
@@ -29,8 +32,8 @@ typedef uint16_t NFCSTATUS; /* Return values */
  */
 typedef struct phLibNfc_Message {
   uint32_t eMsgType; /* Type of the message to be posted*/
-  void *pMsgData;    /* Pointer to message specific data block in case any*/
-  uint32_t Size;     /* Size of the datablock*/
+  uint8_t data[NCI_MAX_DATA_LEN]; /* Message data maintained with MAX*/
+  uint32_t Size;     /* Size of the dataBlock*/
 } phLibNfc_Message_t, *pphLibNfc_Message_t;
 
 /*

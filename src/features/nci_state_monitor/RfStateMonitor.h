@@ -32,7 +32,7 @@ public:
 
   RfStateMonitor(const RfStateMonitor &) = delete;
   RfStateMonitor &operator=(const RfStateMonitor &) = delete;
-  NFCSTATUS processRfDiscRspNtf(vector<uint8_t> &rfResNtf);
+  NFCSTATUS processRfDiscRspNtf(std::vector<uint8_t> &rfResNtf);
   NfcRfState getNfcRfState();
   /**
    * @brief Releases all the resources
@@ -41,8 +41,7 @@ public:
    */
   static inline void finalize() {
     if (instance != nullptr) {
-      delete (instance);
-      instance = nullptr;
+      instance.reset();
     }
   }
 
@@ -52,12 +51,20 @@ private:
    *
    * @param RF_INTF_ACTIVATED_NTF
    */
-  NFCSTATUS processRfIntfActdNtf(vector<uint8_t> &rfIntfActdNtf);
+  NFCSTATUS processRfIntfActdNtf(std::vector<uint8_t> &rfIntfActdNtf);
+
+  /**
+   * @brief This API handle the RF_DISC_NTF for Non-Nfc Forum T2T.
+   *
+   * @param RF_DISC_NTF
+   */
+  NFCSTATUS processRfDiscNtf(std::vector<uint8_t> &rfDiscNtf);
   void updateNfcRfState(NfcRfState state);
-  static RfStateMonitor *instance;
+  static std::unique_ptr<RfStateMonitor> instance;
   NfcRfState nfcRfState;
 
   RfStateMonitor();
   ~RfStateMonitor();
+  friend struct std::default_delete<RfStateMonitor>;
 };
 #endif // RF_STATE_MONITOR_H

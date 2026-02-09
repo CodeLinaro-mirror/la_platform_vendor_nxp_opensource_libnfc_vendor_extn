@@ -64,7 +64,7 @@ public:
    * update it with Proprietary notification.
    * @param NFCEE_STATUS_NTF
    */
-  NFCSTATUS processCoreGenericErrorNtf(vector<uint8_t> &coreGenericErrorNtf);
+  NFCSTATUS processCoreGenericErrorNtf(std::vector<uint8_t> &coreGenericErrorNtf);
 
   /**
    * @brief This API monitor CORE_RESET_NTF to extract information like
@@ -74,7 +74,7 @@ public:
    * feature and handled by extension library otherwise
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
-  NFCSTATUS processCoreResetNtfReceived(vector<uint8_t> coreResetNtf);
+  NFCSTATUS processCoreResetNtfReceived(std::vector<uint8_t> coreResetNtf);
 
   /**
    * @brief on receiving NFCEE_MODE_SET_CMD for ESE, setting eseModeSetCmd to
@@ -104,7 +104,7 @@ public:
    *
    * @return firmwareVersion
    */
-  vector<uint8_t> getFwVersion();
+  std::vector<uint8_t> getFwVersion();
 
   /**
    * @brief get service state
@@ -123,12 +123,11 @@ public:
    *
    * @return mDefaultDiscMapCmd
    */
-  vector<uint8_t> getDefaultRFDiscMapCmd();
+  std::vector<uint8_t> getDefaultRFDiscMapCmd();
 
   static inline void finalize() {
     if (instance != nullptr) {
-      delete (instance);
-      instance = nullptr;
+      instance.reset();
     }
   }
   /**
@@ -142,18 +141,19 @@ public:
                                      uint8_t type);
 
  private:
-  static NciStateMonitor *instance;
-  bool mIsNfcOn = false;
-  PalThreadCondVar mSramCmdRspCondVar;
-  std::vector<uint8_t> mSramCmdRspBuffer;
-  std::vector<uint8_t> firmwareVersion;
-  std::vector<uint8_t> mDefaultDiscMapCmd;
-  vector<uint8_t> nciCmd;
-  NciStateMonitor();
+   static std::unique_ptr<NciStateMonitor> instance;
+   bool mIsNfcOn = false;
+   PalThreadCondVar mSramCmdRspCondVar;
+   std::vector<uint8_t> mSramCmdRspBuffer;
+   std::vector<uint8_t> firmwareVersion;
+   std::vector<uint8_t> mDefaultDiscMapCmd;
+   std::vector<uint8_t> nciCmd;
+   NciStateMonitor();
 
-  void sendSramConfigFlashCmd();
+   void sendSramConfigFlashCmd();
 
-  ~NciStateMonitor();
+   ~NciStateMonitor();
+   friend struct std::default_delete<NciStateMonitor>;
 };
 /** @}*/
 #endif // NCI_STATE_MONITOR_H

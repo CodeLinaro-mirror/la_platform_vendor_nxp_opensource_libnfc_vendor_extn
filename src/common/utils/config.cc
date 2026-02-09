@@ -36,15 +36,16 @@
 #include <android-base/logging.h>
 #include <android-base/parseint.h>
 #include <android-base/strings.h>
-#include <ranges>
 #include <phNxpLog.h>
+#include <locale>
+
 using namespace ::std;
 using namespace ::android::base;
 
 namespace {
 
 bool parseBytesString(std::string in, std::vector<uint8_t>& out) {
-  vector<string> values = Split(in, ":");
+  const vector<string> values = Split(in, ":");
   if (values.size() == 0) return false;
   for (const string& value : values) {
     if (value.length() != 2) return false;
@@ -138,7 +139,7 @@ void ConfigFile::addConfig(const std::string& key, ConfigValue& value) {
 }
 
 bool ConfigFile::updateConfig(const std::string& key, ConfigValue& value) {
-  std::map<std::string, ConfigValue>::iterator it = values_.find(key);
+  const std::map<std::string, ConfigValue>::iterator it = values_.find(key);
   if (it != values_.end()) {
     it->second = value;
     return true;
@@ -148,7 +149,7 @@ bool ConfigFile::updateConfig(const std::string& key, ConfigValue& value) {
 
 void ConfigFile::parseFromFile(const std::string& file_name) {
   string config;
-  bool config_read = ReadFileToString(file_name, &config);
+  const bool config_read = ReadFileToString(file_name, &config);
   CHECK(config_read);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
     "ConfigFile - Parsing file '%s'", file_name.c_str());
@@ -156,30 +157,43 @@ void ConfigFile::parseFromFile(const std::string& file_name) {
 }
 
 void ConfigFile::parseFromString(const std::string& config) {
-  for (auto lineR : std::views::split(config, '\n')) {
-    string line(lineR.begin(), lineR.end());
+  if (config.empty()) {
+    // Handle the empty string case appropriately
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+                   "Config string is empty. Skipping parsing.");
+    return;
+  }
+  std::stringstream ss(config);
+  const std::locale localeWithCType(std::locale::classic(), new std::ctype<char>);
+  const std::locale localeWithNumGet(localeWithCType, new std::num_get<char>);
+  const std::locale customLocale(localeWithNumGet, new std::num_put<char>);
+  ss.imbue(customLocale);
+  std::string line;
+  while (std::getline(ss, line)) {
     line = Trim(line);
-    if (line.empty()) continue;
-    if (line.at(0) == '#') continue;
-    if (line.at(0) == 0) continue;
+    // Skip empty lines and comments
+    if (line.empty() || line[0] == '#' || line[0] == '\0') {
+      continue;
+    }
 
     auto search = line.find('=');
     CHECK(search != string::npos);
 
-    string key(Trim(line.substr(0, search)));
-    string value_string(Trim(line.substr(search + 1, string::npos)));
+    const string key(Trim(line.substr(0, search)));
+    const string value_string(Trim(line.substr(search + 1, string::npos)));
 
     ConfigValue value;
-    bool value_parsed = value.parseFromString(value_string);
+    const bool value_parsed = value.parseFromString(value_string);
     CHECK(value_parsed);
     if (updateNciCfg) {
       if (updateConfig(key, value))
-      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
-        "ConfigFile updated - [%s] = %s",key.c_str(),value_string.c_str());
+        NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
+                       "ConfigFile updated - [%s] = %s", key.c_str(),
+                       value_string.c_str());
     } else {
       addConfig(key, value);
-      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
-        "ConfigFile - [%s] = %s",key.c_str(),value_string.c_str());
+      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "ConfigFile - [%s] = %s",
+                     key.c_str(), value_string.c_str());
     }
   }
 }

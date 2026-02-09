@@ -22,6 +22,8 @@
 #include "QTag.h"
 #include <phNxpLog.h>
 
+using std::vector;
+
 QTagHandler::QTagHandler() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
 }
@@ -105,11 +107,12 @@ NFCSTATUS QTagHandler::processExtnWrite(uint16_t *dataLen, uint8_t *pData) {
                      __func__);
       copy(rfDiscCmd.begin(), rfDiscCmd.end(), pData);
       *dataLen = rfDiscCmd.size();
-      return NFCSTATUS_EXTN_FEATURE_SUCCESS;
-    }
+      /* updated command should be send to controller */
+      return NFCSTATUS_EXTN_FEATURE_SUCCESS_CONTINUE;
+    } else {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "QTagHandler %s dataLen mismatch",
                    __func__);
-    return NFCSTATUS_EXTN_FEATURE_FAILURE;
+    }
   }
   return NFCSTATUS_EXTN_FEATURE_FAILURE;
 }

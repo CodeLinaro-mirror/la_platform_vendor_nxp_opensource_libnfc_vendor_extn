@@ -1,6 +1,6 @@
 /**
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -17,12 +17,16 @@
  **/
 
 #include "NfcExtensionController.h"
+#include "DualAntenna.h"
 #include "NfcExtensionConstants.h"
 #include "PlatformAbstractionLayer.h"
 #include "Srd.h"
+#include "phNxpAutoCard.h"
+#include "phNxpNTag.h"
 #include <NciStateMonitor.h>
 #include <phNxpLog.h>
-NfcExtensionController *NfcExtensionController::sNfcExtensionController;
+std::unique_ptr<NfcExtensionController>
+    NfcExtensionController::sNfcExtensionController = nullptr;
 
 NfcExtensionController::NfcExtensionController() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
@@ -40,10 +44,11 @@ NfcExtensionController::~NfcExtensionController() {
 }
 
 NfcExtensionController *NfcExtensionController::getInstance() {
-  if (sNfcExtensionController == nullptr) {
-    sNfcExtensionController = new NfcExtensionController();
+  if (!sNfcExtensionController) {
+    sNfcExtensionController =
+        std::unique_ptr<NfcExtensionController>(new NfcExtensionController());
   }
-  return sNfcExtensionController;
+  return sNfcExtensionController.get();
 }
 
 std::shared_ptr<IEventHandler> NfcExtensionController::getEventHandler() {
@@ -96,7 +101,7 @@ void NfcExtensionController::switchEventHandler(HandlerType handlerType) {
 
 void NfcExtensionController::init() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
-  Srd::getInstance()->Initilize();
+  Srd::getInstance()->Initialize();
 }
 
 NFCSTATUS NfcExtensionController::handleVendorNciMessage(uint16_t dataLen,
@@ -105,13 +110,13 @@ NFCSTATUS NfcExtensionController::handleVendorNciMessage(uint16_t dataLen,
                  dataLen);
   auto subGid =
       HandlerType((pData[SUB_GID_OID_INDEX] & SUB_GID_MASK) >> NCI_SHIFT_BY_4);
-  uint8_t subOid = (pData[SUB_GID_OID_INDEX] & SUB_OID_MASK);
+  const uint8_t subOid = (pData[SUB_GID_OID_INDEX] & SUB_OID_MASK);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s subGid:%d subOid:%d", __func__,
                  static_cast<int>(subGid), subOid);
 
   auto it = mHandlers.find(subGid);
   if (it != mHandlers.end()) {
-    std::shared_ptr<IEventHandler> eventHandler = it->second;
+    const std::shared_ptr<IEventHandler> eventHandler = it->second;
     return eventHandler->handleVendorNciMessage(dataLen, pData);
   } else {
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Handler not found", __func__);
@@ -128,6 +133,21 @@ NFCSTATUS NfcExtensionController::handleVendorNciRspNtf(uint16_t dataLen,
   if (status == NFCSTATUS_EXTN_FEATURE_SUCCESS) {
     return status;
   }
+
+  if (NFCSTATUS_EXTN_FEATURE_SUCCESS ==
+      AutoCard::getInstance()->handleVendorNciRspNtf(dataLen, pData))
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+
+  if (NFCSTATUS_EXTN_FEATURE_SUCCESS ==
+      DualAntenna::getInstance()->handleVendorNciRspNtf(dataLen,
+                                                        (uint8_t *)pData))
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+
+  if (NFCSTATUS_EXTN_FEATURE_SUCCESS ==
+      NxpNTag::getInstance()->handleVendorNciRspNtf(
+          dataLen, const_cast<uint8_t *>(pData)))
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+
   return mIEventHandler->handleVendorNciRspNtf(dataLen, pData);
 }
 
@@ -180,6 +200,8 @@ NFCSTATUS NfcExtensionController::processExtnWrite(uint16_t *dataLen,
                                                    uint8_t *pData) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "NfcExtensionController %s Enter",
                  __func__);
-  mIEventHandler->processExtnWrite(dataLen, pData);
+  if (mIEventHandler->processExtnWrite(dataLen, pData) == NFCSTATUS_EXTN_FEATURE_SUCCESS) {
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+  }
   return NciStateMonitor::getInstance()->processNciCmd(*dataLen, pData);
 }
