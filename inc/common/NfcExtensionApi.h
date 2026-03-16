@@ -62,7 +62,7 @@ VendorExtnCb *getNfcVendorExtnCb();
  *
  */
 NFCSTATUS vendor_nfc_handle_event(NfcExtEvent_t eventCode,
-                                  NfcExtEventData_t *eventData);
+                                  NfcExtEventData_t eventData);
 
 /**
  * @brief Before sending the NCI packet to NFCC, phNxpExtn_Write is called
