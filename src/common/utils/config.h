@@ -13,15 +13,35 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/******************************************************************************
+ *
+ *  The original Work has been changed by NXP.
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *  http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ *
+ *  Copyright 2025 NXP
+ *
+ ******************************************************************************/
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
 
 class ConfigValue {
  public:
-  enum Type { UNSIGNED, STRING, BYTES };
+  enum Type : uint8_t { UNSIGNED, STRING, BYTES };
 
   ConfigValue();
   explicit ConfigValue(std::string);
@@ -56,10 +76,13 @@ class ConfigFile {
   bool isEmpty();
   void clear();
 
-  bool updateNciCfg = false;
+  bool getValUpdateNciCfg() const { return updateNciCfg; }
+  void setValUpdateNciCfg(bool val) { updateNciCfg = val; }
+
 
  private:
   ConfigValue& getValue(const std::string& key);
+  bool updateNciCfg = false;
 
   bool updateConfig(const std::string& config, ConfigValue& value);
   std::map<std::string, ConfigValue> values_;

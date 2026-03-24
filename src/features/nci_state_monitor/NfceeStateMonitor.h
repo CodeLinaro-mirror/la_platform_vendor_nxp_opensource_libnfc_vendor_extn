@@ -44,8 +44,7 @@ public:
    */
   static inline void finalize() {
     if (instance != nullptr) {
-      delete (instance);
-      instance = nullptr;
+      instance.reset();
     }
   };
 
@@ -55,7 +54,7 @@ private:
    *
    * @param NFCEE_MODE_SET_NTF
    */
-  NFCSTATUS processNfceeModeSetNtf(vector<uint8_t> &nfceeModeSetNtf);
+  NFCSTATUS processNfceeModeSetNtf(std::vector<uint8_t> &nfceeModeSetNtf);
 
   /**
    * @brief This API map proprietary error NFCEE_STATUS_NTF with
@@ -63,7 +62,7 @@ private:
    *
    * @param NFCEE_STATUS_NTF
    */
-  NFCSTATUS processNfceeStatusNtf(vector<uint8_t> &nfceeStatusNtf);
+  NFCSTATUS processNfceeStatusNtf(std::vector<uint8_t> &nfceeStatusNtf);
 
   /**
    * @brief Set the currentEE on receiving ESE Mode set Cmd.
@@ -81,10 +80,11 @@ private:
    */
   bool isEeRecoveryRequired(uint8_t eeErrorCode);
 
-  static NfceeStateMonitor *instance;
+  static std::unique_ptr<NfceeStateMonitor> instance;
 
   NfceeStateMonitor();
   ~NfceeStateMonitor();
+  friend struct std::default_delete<NfceeStateMonitor>;
   uint8_t currentEE;
   uint8_t eseRecoveryCount;
 };

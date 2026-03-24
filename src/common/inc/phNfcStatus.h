@@ -65,13 +65,19 @@
 #define NFCSTATUS_FAILED (0x00FF)
 
 /*
- * Indicates, it is handled as part of extenstion feature
+ * Indicates, it is handled as part of extension feature
  */
 #define NFCSTATUS_EXTN_FEATURE_SUCCESS (0x0050)
 
 /*
- * Indicates, it is not handled as part of extenstion feature
+ * Indicates, it is not handled as part of extension feature
  */
 #define NFCSTATUS_EXTN_FEATURE_FAILURE (0x0051)
+
+/*
+ * Indicates, it is partially handled as part of extension feature
+ * & need to handle further by another feature.
+ */
+#define NFCSTATUS_EXTN_FEATURE_SUCCESS_CONTINUE (0x0052)
 
 #endif /* PHNFCSTATUS_H */

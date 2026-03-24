@@ -25,7 +25,7 @@ public:
   virtual ~PalThreadMutex();
   void lock();
   void unlock();
-  operator pthread_mutex_t *() { return &mMutex; }
+  explicit operator pthread_mutex_t *() { return &mMutex; }
 
 private:
   pthread_mutex_t mMutex;
@@ -38,8 +38,8 @@ public:
   void signal();
   void timedWait(struct timespec *time);
   void timedWait(uint8_t sec);
-  operator pthread_cond_t *() { return &mCondVar; }
-  operator pthread_mutex_t *() {
+  explicit operator pthread_cond_t *() { return &mCondVar; }
+  explicit operator pthread_mutex_t *() {
     return PalThreadMutex::operator pthread_mutex_t *();
   }
 
@@ -49,9 +49,9 @@ private:
 
 class PalAutoThreadMutex {
 public:
-  PalAutoThreadMutex(PalThreadMutex &m);
+  explicit PalAutoThreadMutex(PalThreadMutex &m);
   virtual ~PalAutoThreadMutex();
-  operator PalThreadMutex &() { return mm; }
+  explicit operator PalThreadMutex &() { return mm; }
 
 private:
   PalThreadMutex &mm;

@@ -1,6 +1,6 @@
 //
 //
-//  Copyright 2024-2025 NXP
+//  Copyright 2024-2026 NXP
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -52,6 +52,9 @@ cc_defaults {
         "src/features/lxdebug/LxDebugHandler.cpp",
         "src/features/srd/Srd.cpp",
         "src/features/srd/SrdHandler.cpp",
+        "src/features/autocard/phNxpAutoCard.cpp",
+        "src/features/dualAntenna/DualAntenna.cpp",
+        "src/features/ntag/phNxpNTag.cpp",
     ],
     export_include_dirs: [
         "inc/common",
@@ -72,6 +75,9 @@ cc_defaults {
         "src/features/fw",
         "src/features/lxdebug",
         "src/features/srd",
+        "src/features/autocard",
+        "src/features/dualAntenna",
+        "src/features/ntag",
     ],
     shared_libs: [
         "libbase",
@@ -99,7 +105,9 @@ cc_library_shared {
     srcs: [
         "src/pal/system_ext/PlatformAbstractionLayer.cpp",
         "src/pal/system_ext/ConfigHandler.cpp",
-        "src/common/utils/NfcConfig.cc"
+        "src/pal/system_ext/MessageQueue.cpp",
+        "src/pal/system_ext/WriterThread.cpp",
+        "src/common/utils/NfcConfig.cc",
     ],
     shared_libs: [
         "libbinder_ndk",

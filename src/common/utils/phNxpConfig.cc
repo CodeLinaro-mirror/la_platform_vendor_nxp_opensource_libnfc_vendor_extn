@@ -67,7 +67,7 @@ const int transport_config_path_size =
 #define extra_config_ext ".conf"
 #define IsStringValue 0x80000000
 
-typedef enum {
+typedef enum : uint8_t {
   CONF_FILE_NXP = 0x00,
   CONF_FILE_NXP_RF,
   CONF_FILE_NXP_TRANSIT
@@ -83,18 +83,19 @@ const char config_timestamp_path[] =
         "/vendor/etc/libnfc-nxp.conf";*/
 char nxp_rf_config_path[256] = "/system/vendor/libnfc-nxp_RF.conf";
 
-const char transit_config_path[] = "/data/vendor/nfc/libnfc-nxpTransit.conf";
+const char nci_update_config_path[] = "/data/vendor/nfc/libnfc-nci-update.conf";
 void readOptionalConfig(const char *optional);
 
 size_t readConfigFile(const char *fileName, uint8_t **p_data) {
   FILE *fd = fopen(fileName, "rb");
   if (fd == nullptr)
     return 0;
-
-  fseek(fd, 0L, SEEK_END);
+  if (fseek(fd, 0L, SEEK_END) != 0) {
+    ALOGE("%s Invalid file descriptor \n", __func__);
+  }
   const size_t file_size = ftell(fd);
   rewind(fd);
-  if ((long)file_size < 0) {
+  if (static_cast<long>(file_size) < 0) {
     ALOGE("%s Invalid file size file_size = %zu\n", __func__, file_size);
     fclose(fd);
     return 0;
@@ -104,7 +105,7 @@ size_t readConfigFile(const char *fileName, uint8_t **p_data) {
     fclose(fd);
     return 0;
   }
-  size_t read = fread(buffer, file_size, 1, fd);
+  const size_t read = fread(buffer, file_size, 1, fd);
   fclose(fd);
 
   if (read == 1) {
@@ -144,9 +145,9 @@ public:
   bool getValue(const char *name, char *pValue, size_t len) const;
   bool getValue(const char *name, unsigned long &rValue) const;
   bool getValue(const char *name, unsigned short &rValue) const;
-  bool getValue(const char *name, char *pValue, long len, long *readlen) const;
+  bool getValue(const char *name, char *pValue, long len, long *readLen) const;
   const CNfcParam *find(const char *p_name) const;
-  void readNxpTransitConfig(const char *fileName) const;
+  void readNciUpdateConfig(const char *fileName) const;
   void readNxpRFConfig(const char *fileName) const;
   void clean();
 
@@ -263,7 +264,7 @@ bool findConfigFilePathFromTransportConfigPaths(const string &configName,
 **
 *******************************************************************************/
 bool CNfcConfig::readConfig(const char *name, bool bResetContent) {
-  enum {
+  enum : uint8_t {
     BEGIN_LINE = 1,
     TOKEN,
     STR_VALUE,
@@ -274,7 +275,7 @@ bool CNfcConfig::readConfig(const char *name, bool bResetContent) {
   };
 
   uint8_t *p_config = nullptr;
-  size_t config_size = readConfigFile(name, &p_config);
+  const size_t config_size = readConfigFile(name, &p_config);
   if (p_config == nullptr) {
     ALOGE("%s Cannot open config file %s\n", __func__, name);
     if (bResetContent) {
@@ -291,7 +292,7 @@ bool CNfcConfig::readConfig(const char *name, bool bResetContent) {
   int i = 0;
   int base = 0;
   char c;
-  int bflag = 0;
+  int bFlag = 0;
   state = BEGIN_LINE;
 
   ALOGD("readConfig; filename is %s", name);
@@ -340,7 +341,7 @@ bool CNfcConfig::readConfig(const char *name, bool bResetContent) {
         i = 0;
       } else if (c == '{') {
         state = NUM_VALUE;
-        bflag = 1;
+        bFlag = 1;
         base = 16;
         i = 0;
         Set(IsStringValue);
@@ -370,19 +371,19 @@ bool CNfcConfig::readConfig(const char *name, bool bResetContent) {
         numValue *= base;
         numValue += getDigitValue(c, base);
         ++i;
-      } else if (bflag == 1 &&
+      } else if (bFlag == 1 &&
                  (c == ' ' || c == '\r' || c == '\n' || c == '\t')) {
         break;
       } else if (base == 16 &&
                  (c == ',' || c == ':' || c == '-' || c == ' ' || c == '}')) {
         if (c == '}') {
-          bflag = 0;
+          bFlag = 0;
         }
         if (i > 0) {
           int n = (i + 1) / 2;
           while (n-- > 0) {
             numValue = numValue >> (n * 8);
-            unsigned char chVal = (numValue) & 0xFF;
+            const unsigned char chVal = (numValue) & 0xFF;
             strValue.push_back(chVal);
           }
         }
@@ -392,11 +393,11 @@ bool CNfcConfig::readConfig(const char *name, bool bResetContent) {
         i = 0;
       } else {
         if (c == '\n' || c == '\r') {
-          if (bflag == 0) {
+          if (bFlag == 0) {
             state = BEGIN_LINE;
           }
         } else {
-          if (bflag == 0) {
+          if (bFlag == 0) {
             state = END_LINE;
           }
         }
@@ -485,18 +486,15 @@ CNfcConfig &CNfcConfig::GetInstance() {
       }
     }
 
-    if (findConfigFilePathFromTransportConfigPaths(
+    if ((findConfigFilePathFromTransportConfigPaths(
             android::base::GetProperty("persist.vendor.nfc.config_file_name",
                                        ""),
-            strPath)) {
-      NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s load %s", __func__,
-                     strPath.c_str());
-    } else if (findConfigFilePathFromTransportConfigPaths(
+            strPath)) || (findConfigFilePathFromTransportConfigPaths(
                    extra_config_base +
                        android::base::GetProperty(
                            "ro.boot.product.hardware.sku", "") +
                        +extra_config_ext,
-                   strPath)) {
+                   strPath))) {
       NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s load %s", __func__,
                      strPath.c_str());
     } else {
@@ -505,7 +503,7 @@ CNfcConfig &CNfcConfig::GetInstance() {
 
     theInstance.readConfig(strPath.c_str(), true);
     theInstance.readNxpRFConfig(nxp_rf_config_path);
-    theInstance.readNxpTransitConfig(transit_config_path);
+    theInstance.readNciUpdateConfig(nci_update_config_path);
   }
   return theInstance;
 }
@@ -534,18 +532,18 @@ bool CNfcConfig::getValue(const char *name, char *pValue, size_t len) const {
 }
 
 bool CNfcConfig::getValue(const char *name, char *pValue, long len,
-                          long *readlen) const {
+                          long *readLen) const {
   const CNfcParam *pParam = find(name);
   if (pParam == NULL)
     return false;
 
   if (pParam->str_len() > 0) {
-    if (pParam->str_len() <= (unsigned long)len) {
+    if (pParam->str_len() <= static_cast<unsigned long>(len)) {
       memset(pValue, 0, len);
       memcpy(pValue, pParam->str_value(), pParam->str_len());
-      *readlen = pParam->str_len();
+      *readLen = pParam->str_len();
     } else {
-      *readlen = -1;
+      *readLen = -1;
     }
 
     return true;
@@ -630,15 +628,15 @@ const CNfcParam *CNfcConfig::find(const char *p_name) const {
 
 /*******************************************************************************
 **
-** Function:    CNfcConfig::readNxpTransitConfig()
+** Function:    CNfcConfig::readNciUpdateConfig()
 **
-** Description: read Config settings from transit conf file
+** Description: read Config settings from nci_update conf file
 **
 ** Returns:     none
 **
 *******************************************************************************/
-void CNfcConfig::readNxpTransitConfig(const char *fileName) const {
-  ALOGD("readNxpTransitConfig-Enter..Reading %s", fileName);
+void CNfcConfig::readNciUpdateConfig(const char *fileName) const {
+  ALOGD("readNciUpdateConfig-Enter..Reading %s", fileName);
   CNfcConfig::GetInstance().readConfig(fileName, false);
 }
 
@@ -688,7 +686,7 @@ void CNfcConfig::add(const CNfcParam *pParam) {
     m_list.push_back(pParam);
     return;
   }
-  if ((mCurrentFile.find("nxpTransit") != std::string::npos) &&
+  if ((mCurrentFile.find("libnfc-nci-update.conf") != std::string::npos) &&
       !isAllowed(pParam->c_str())) {
     ALOGD("%s Token restricted. Returning", __func__);
     return;
@@ -739,7 +737,7 @@ void CNfcConfig::dump() {
 **
 *******************************************************************************/
 bool CNfcConfig::isAllowed(const char *name) {
-  string token(name);
+  const string token(name);
   bool stat = false;
   if ((token.find("HOST_LISTEN_TECH_MASK") != std::string::npos) ||
       (token.find("UICC_LISTEN_TECH_MASK") != std::string::npos) ||
@@ -959,7 +957,7 @@ void readOptionalConfig(const char *extra) {
 *******************************************************************************/
 extern "C" int GetNxpStrValue(const char *name, char *pValue,
                               unsigned long len) {
-  CNfcConfig &rConfig = CNfcConfig::GetInstance();
+  const CNfcConfig &rConfig = CNfcConfig::GetInstance();
 
   return rConfig.getValue(name, pValue, len);
 }
@@ -983,7 +981,7 @@ extern "C" int GetNxpStrValue(const char *name, char *pValue,
 *******************************************************************************/
 extern "C" int GetNxpByteArrayValue(const char *name, char *pValue,
                                     long bufflen, long *len) {
-  CNfcConfig &rConfig = CNfcConfig::GetInstance();
+  const CNfcConfig &rConfig = CNfcConfig::GetInstance();
 
   return rConfig.getValue(name, pValue, bufflen, len);
 }
@@ -1002,7 +1000,7 @@ extern "C" int GetNxpNumValue(const char *name, void *pValue,
   if (!pValue)
     return false;
 
-  CNfcConfig &rConfig = CNfcConfig::GetInstance();
+  const CNfcConfig &rConfig = CNfcConfig::GetInstance();
   const CNfcParam *pParam = rConfig.find(name);
 
   if (pParam == NULL)
@@ -1017,7 +1015,7 @@ extern "C" int GetNxpNumValue(const char *name, void *pValue,
   }
   switch (len) {
   case sizeof(unsigned long):
-    *(static_cast<unsigned long *>(pValue)) = (unsigned long)v;
+    *(static_cast<unsigned long *>(pValue)) = v;
     break;
   case sizeof(unsigned short):
     *(static_cast<unsigned short *>(pValue)) = (unsigned short)v;
@@ -1087,11 +1085,11 @@ extern "C" int isNxpConfigModified() {
 **
 *******************************************************************************/
 extern "C" int isNxpRFConfigModified() {
-  int retRF = 0, rettransit = 0, ret = 0;
+  int retRF = 0, retTransit = 0, ret = 0;
   CNfcConfig &rConfig = CNfcConfig::GetInstance();
   retRF = rConfig.isModified(CONF_FILE_NXP_RF);
-  rettransit = rConfig.isModified(CONF_FILE_NXP_TRANSIT);
-  ret = retRF | rettransit;
+  retTransit = rConfig.isModified(CONF_FILE_NXP_TRANSIT);
+  ret = retRF | retTransit;
   ALOGD("ret RF or Transit value %d", ret);
   return ret;
 }

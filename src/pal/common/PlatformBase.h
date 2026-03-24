@@ -23,7 +23,6 @@
 #include <cstdint>
 #include <phNxpLog.h>
 
-using namespace std;
 
 class PlatformBase {
 public:
@@ -51,7 +50,7 @@ public:
    *
    * @return    void
    */
-  void palMemcpy(void *pDest, size_t destSize, const void *pSrc,
+  void palMemCpy(void *pDest, size_t destSize, const void *pSrc,
                  size_t srcSize);
 
   /**
@@ -66,7 +65,7 @@ public:
    * @return int Result of the memory comparison: 0 for equal,
    *         negative or positive for inequality.
    */
-  int palMemcmp(const void *pSrc1, const void *pSrc2, size_t dataSize);
+  int palMemCmp(const void *pSrc1, const void *pSrc2, size_t dataSize);
 
   /**
    * @brief this function is called to set the system properties

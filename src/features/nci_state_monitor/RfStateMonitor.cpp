@@ -17,7 +17,8 @@
  **/
 #include "RfStateMonitor.h"
 
-RfStateMonitor *RfStateMonitor::instance = nullptr;
+using std::vector;
+std::unique_ptr<RfStateMonitor> RfStateMonitor::instance = nullptr;
 
 RfStateMonitor::RfStateMonitor() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
@@ -29,21 +30,21 @@ RfStateMonitor::~RfStateMonitor() {
 }
 
 RfStateMonitor *RfStateMonitor::getInstance() {
-  if (instance == nullptr) {
-    instance = new RfStateMonitor();
+  if (!instance) {
+    instance = std::unique_ptr<RfStateMonitor>(new RfStateMonitor());
   }
-  return instance;
+  return instance.get();
 }
 
 NFCSTATUS
-RfStateMonitor::processRfIntfActdNtf(vector<uint8_t> &rfIntfActdNtf) {
+RfStateMonitor::processRfDiscNtf(vector<uint8_t> &rfDiscNtf) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "RfStateMonitor %s Enter", __func__);
-  if ((rfIntfActdNtf.size() > 15) && (rfIntfActdNtf[4] == T2T_RF_PROTOCOL) &&
-      (rfIntfActdNtf[15] == NXP_NON_STD_SAK_VALUE)) {
+  if ((rfDiscNtf.size() > 15) && (rfDiscNtf[4] == T2T_RF_PROTOCOL) &&
+      (rfDiscNtf[15] == NXP_NON_STD_SAK_VALUE)) {
     /*When RF DISCOVERY NTF contains T2T protocol & 0x13 as SAK value
       then updating to ISO_DEP protocol & 0x53 SAK value respectively*/
-    rfIntfActdNtf[4] = ISO_DEP_RF_PROTOCOL;
-    rfIntfActdNtf[15] = NXP_STD_SAK_VALUE;
+    rfDiscNtf[4] = ISO_DEP_RF_PROTOCOL;
+    rfDiscNtf[15] = NXP_STD_SAK_VALUE;
     NXPLOG_EXTNS_I(
         NXPLOG_ITEM_NXP_GEN_EXTN,
         "RfStateMonitor %s: Updated protocol to ISO_DEP & SAK value to 0x53",
@@ -52,9 +53,23 @@ RfStateMonitor::processRfIntfActdNtf(vector<uint8_t> &rfIntfActdNtf) {
   return NFCSTATUS_EXTN_FEATURE_FAILURE;
 }
 
+NFCSTATUS
+RfStateMonitor::processRfIntfActdNtf(vector<uint8_t> &rfIntfActdNtf) {
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "RfStateMonitor %s Enter", __func__);
+  if ((rfIntfActdNtf.size() > 18) && ((rfIntfActdNtf[5] == T2T_RF_PROTOCOL)) &&
+      (rfIntfActdNtf[18] == NXP_NON_STD_SAK_VALUE)) {
+    /*When RF DISCOVERY NTF contains T2T protocol & 0x13
+      as SAK value then updating protocol to ISO_DEP*/
+    rfIntfActdNtf[5] = ISO_DEP_RF_PROTOCOL;
+    NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
+                   "RfStateMonitor %s: Updated protocol to ISO_DEP", __func__);
+  }
+  return NFCSTATUS_EXTN_FEATURE_FAILURE;
+}
+
 NFCSTATUS RfStateMonitor::processRfDiscRspNtf(vector<uint8_t> &rfResNtf) {
 
-  uint16_t mGidOid = ((rfResNtf[0] << 8) | rfResNtf[1]);
+  const uint16_t mGidOid = ((rfResNtf[0] << 8) | rfResNtf[1]);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                  "RfStateMonitor %s: message type: %02x", __func__, mGidOid);
   switch (mGidOid) {
@@ -69,6 +84,11 @@ NFCSTATUS RfStateMonitor::processRfDiscRspNtf(vector<uint8_t> &rfResNtf) {
       break;
     case static_cast<int>(RfDeactivateType::DISCOVER):
       updateNfcRfState(NfcRfState::DISCOVER);
+      break;
+    default:
+      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+                     "RfStateMonitor %s: Received unexpected Response Ntf",
+                     __func__);
       break;
     }
     break;
@@ -90,7 +110,7 @@ NFCSTATUS RfStateMonitor::processRfDiscRspNtf(vector<uint8_t> &rfResNtf) {
 }
 
 void RfStateMonitor::updateNfcRfState(NfcRfState state) {
-  NfcRfState old_state = nfcRfState;
+  const NfcRfState old_state = nfcRfState;
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                  "RfStateMonitor %s: RF state old:%d new:%d", __func__,
                  old_state, state);

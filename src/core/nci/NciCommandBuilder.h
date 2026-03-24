@@ -20,8 +20,9 @@
 #define NCI_COMMAND_BUILDER_H
 
 #include <cstdint>
+#include <memory>
 
-/** \addtogroup NCI_CMD_BUIDLER_API_INTERFACE
+/** \addtogroup NCI_CMD_BUILDER_API_INTERFACE
  *  @brief  interface to form and send the NCI command to controller
  *  @{
  */
@@ -62,18 +63,18 @@ public:
    */
   static inline void finalize() {
     if (sNciCommandBuilder != nullptr) {
-      delete (sNciCommandBuilder);
-      sNciCommandBuilder = nullptr;
+      sNciCommandBuilder.reset();
     }
   }
 
 private:
-  static NciCommandBuilder *sNciCommandBuilder; // singleton object
-                                                /**
-                                                 * @brief Initialize member variables.
-                                                 * @return None
-                                                 *
-                                                 */
+  static std::unique_ptr<NciCommandBuilder>
+      sNciCommandBuilder; // singleton object
+                          /**
+                           * @brief Initialize member variables.
+                           * @return None
+                           *
+                           */
   NciCommandBuilder();
 
   /**
@@ -82,6 +83,8 @@ private:
    *
    */
   ~NciCommandBuilder();
+
+  friend struct std::default_delete<NciCommandBuilder>;
 };
 /** @}*/
 #endif // NCI_COMMAND_BUILDER_H

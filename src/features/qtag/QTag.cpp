@@ -22,7 +22,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-QTag *QTag::instance = nullptr;
+using std::vector;
+std::unique_ptr<QTag> QTag::instance = nullptr;
 
 QTag::QTag() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
@@ -34,10 +35,10 @@ QTag::~QTag() {
 }
 
 QTag *QTag::getInstance() {
-  if (instance == nullptr) {
-    instance = new QTag();
+  if (!instance) {
+    instance = std::unique_ptr<QTag>(new QTag());
   }
-  return instance;
+  return instance.get();
 }
 
 void QTag::enableQTag(uint8_t flag) {
@@ -48,7 +49,7 @@ void QTag::enableQTag(uint8_t flag) {
 uint8_t QTag::getQTagStatus() { return mIsQTagEnabled; }
 
 bool QTag::isQTagRfIntfNtf(vector<uint8_t> rfIntfNtf) {
-  uint16_t mGidOid = ((rfIntfNtf[0] << 8) | rfIntfNtf[1]);
+  const uint16_t mGidOid = ((rfIntfNtf[0] << 8) | rfIntfNtf[1]);
   if ((rfIntfNtf.size() > NCI_LEN_RF_CMD) &&
       (mGidOid == NCI_RF_INTF_ACTD_NTF_GID_OID)) {
     if ((getQTagStatus() != QTAG_DISABLE_OID) &&
@@ -87,10 +88,10 @@ NFCSTATUS QTag::processIntActivatedNtf(vector<uint8_t> rfIntfNtf) {
 
 NFCSTATUS QTag::processRfDiscCmd(vector<uint8_t> &rfDiscCmd) {
   vector<uint8_t> QTAG_RF_DISC_CMD = {0x21, 0x03, 0x03, 0x01, 0x71, 0x01};
-  uint8_t NCI_QTAG_PAYLOAD_LEN = 2;
-  uint8_t NCI_RF_DISC_PAYLOAD_LEN_INDEX = 2;
-  uint8_t NCI_RF_DISC_NUM_OF_CONFIG_INDEX = 3;
-  uint16_t mGidOid = ((rfDiscCmd[0] << 8) | rfDiscCmd[1]);
+  const uint8_t NCI_QTAG_PAYLOAD_LEN = 2;
+  const uint8_t NCI_RF_DISC_PAYLOAD_LEN_INDEX = 2;
+  const uint8_t NCI_RF_DISC_NUM_OF_CONFIG_INDEX = 3;
+  const uint16_t mGidOid = ((rfDiscCmd[0] << 8) | rfDiscCmd[1]);
 
   if (mGidOid == NCI_RF_DISC_CMD_GID_OID) {
     if (checkDiscCmd(rfDiscCmd)) {

@@ -1,6 +1,6 @@
 /**
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -17,7 +17,7 @@
  **/
 
 //Important Do Not change the order of DefaultEventHandler.h it leads to build failure*
-//The order is crtical for correct copilation
+//The order is critical for correct compilation
 
 #include "DefaultEventHandler.h"
 #include "NfcExtensionApi.h"
@@ -32,6 +32,9 @@
 #include "QTagHandler.h"
 #include "RfStateMonitor.h"
 #include "SrdHandler.h"
+#include "phNxpAutoCard.h"
+#include "phNxpNTag.h"
+#include "DualAntenna.h"
 #include "TransitConfigHandler.h"
 #include <phNxpLog.h>
 #include <stdint.h>
@@ -45,8 +48,8 @@ VendorExtnCb *mVendorExtnCb;
 #define NXP_EN_PN560 1
 #define NXP_EN_SN300U 1
 #define NXP_EN_SN330U 1
-#define NFC_NXP_MW_ANDROID_VER (16U)  /* Android version used by NFC MW */
-#define NFC_NXP_MW_VERSION_MAJ (0x07) /* MW Major Version */
+#define NFC_NXP_MW_ANDROID_VER (17U)  /* Android version used by NFC MW */
+#define NFC_NXP_MW_VERSION_MAJ (0x03) /* MW Major Version */
 #define NFC_NXP_MW_VERSION_MIN (0x00) /* MW Minor Version */
 #define NFC_NXP_MW_CUSTOMER_ID (0x00) /* MW Customer Id */
 #define NFC_NXP_MW_RC_VERSION (0x00)  /* MW RC Version */
@@ -113,7 +116,7 @@ static void phNxpExtn_OnHalControlGranted();
 static void phNxpExtn_OnNfcHalStateUpdate(uint8_t halState);
 
 /**
- * @brief Updates the FW DNLD staus to
+ * @brief Updates the FW DNLD status to
  *        extension library
  * @return void
  *
@@ -153,7 +156,7 @@ static void phNxpExtn_SendNotSupportedRsp(uint8_t subGidOid);
  */
 static void addHandlers() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
-  std::shared_ptr<IEventHandler> defaultEventHandler =
+  const std::shared_ptr<IEventHandler> defaultEventHandler =
       std::make_shared<DefaultEventHandler>();
   NfcExtensionController::getInstance()->addEventHandler(HandlerType::DEFAULT,
                                                          defaultEventHandler);
@@ -208,28 +211,31 @@ bool vendor_nfc_de_init() {
   NfcExtensionWriter::finalize();
   PlatformAbstractionLayer::finalize();
   ProprietaryExtn::finalize();
+  AutoCard::finalize();
+  NxpNTag::finalize();
+  DualAntenna::finalize();
   resetNxpConfig();
   return true;
 }
 
 NFCSTATUS vendor_nfc_handle_event(NfcExtEvent_t eventCode,
-                                  NfcExtEventData_t *eventData) {
+                                  NfcExtEventData_t eventData) {
   NFCSTATUS status = NFCSTATUS_SUCCESS;
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter eventCode:%d", __func__,
                  eventCode);
   switch (eventCode) {
   case HANDLE_VENDOR_NCI_MSG: {
-    status = phNxpExtn_HandleVendorNciMsg(eventData->nci_msg.data_len,
-                                          eventData->nci_msg.p_data);
+    status = phNxpExtn_HandleVendorNciMsg(eventData.nci_msg.data_len,
+                                          eventData.nci_msg.p_data);
     break;
   }
   case HANDLE_VENDOR_NCI_RSP_NTF: {
-    status = phNxpExtn_HandleVendorNciRspNtf(eventData->nci_rsp_ntf.data_len,
-                                             eventData->nci_rsp_ntf.p_data);
+    status = phNxpExtn_HandleVendorNciRspNtf(eventData.nci_rsp_ntf.data_len,
+                                             eventData.nci_rsp_ntf.p_data);
     break;
   }
   case HANDLE_WRITE_COMPLETE_STATUS: {
-    phNxpExtn_OnWriteComplete(eventData->write_status);
+    phNxpExtn_OnWriteComplete(eventData.write_status);
     break;
   }
   case HANDLE_HAL_CONTROL_GRANTED: {
@@ -237,23 +243,19 @@ NFCSTATUS vendor_nfc_handle_event(NfcExtEvent_t eventCode,
     break;
   }
   case HANDLE_NFC_HAL_STATE_UPDATE: {
-    phNxpExtn_OnNfcHalStateUpdate(eventData->hal_state);
+    phNxpExtn_OnNfcHalStateUpdate(eventData.hal_state);
     break;
   }
-  /* TODO: To align with vendor freeze
-           UPDATE is used to get the RF state */
   case HANDLE_RF_HAL_STATE_UPDATE: {
-    NfcRfState nfcRfState = RfStateMonitor::getInstance()->getNfcRfState();
-    eventData->rf_state = (uint8_t)nfcRfState;
     break;
   }
   case HANDLE_FW_DNLD_STATUS_UPDATE: {
-    phNxpExtn_OnFwDnldStatusUpdate(eventData->hal_event_status);
+    phNxpExtn_OnFwDnldStatusUpdate(eventData.hal_event_status);
     break;
   }
   case HANDLE_HAL_EVENT: {
-    status = phNxpExtn_OnHandleHalEvent(eventData->hal_event,
-                                        eventData->hal_event_status);
+    status = phNxpExtn_OnHandleHalEvent(eventData.hal_event,
+                                        eventData.hal_event_status);
     break;
   }
   default: {
@@ -263,6 +265,15 @@ NFCSTATUS vendor_nfc_handle_event(NfcExtEvent_t eventCode,
   }
   }
   return status;
+}
+
+bool configure_vendor_feature() {
+  NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter!!", __func__);
+  DualAntenna::getInstance()->isDualAntennaSupported();
+  NxpNTag::getInstance()->phNxpNciHal_disableNtagNtfConfig();
+  AutoCard::getInstance()->phNxpNciHal_getAutoCardConfig();
+
+  return true;
 }
 
 bool isVendorSpecificCmd(uint16_t dataLen, const uint8_t *pData) {
@@ -282,6 +293,22 @@ NFCSTATUS phNxpExtn_HandleVendorNciMsg(uint16_t dataLen,
                    __func__);
     return status;
   }
+
+  if (NFCSTATUS_EXTN_FEATURE_SUCCESS ==
+      AutoCard::getInstance()->handleVendorNciMessage(
+          dataLen, const_cast<uint8_t *>(pData)))
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+
+  if (NFCSTATUS_EXTN_FEATURE_SUCCESS ==
+      DualAntenna::getInstance()->handleVendorNciMessage(
+          dataLen, const_cast<uint8_t *>(pData)))
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+
+  if (NFCSTATUS_EXTN_FEATURE_SUCCESS ==
+      NxpNTag::getInstance()->handleVendorNciMessage(
+          dataLen, const_cast<uint8_t *>(pData)))
+    return NFCSTATUS_EXTN_FEATURE_SUCCESS;
+
   if (isVendorSpecificCmd(dataLen, pData)) {
     status =
         ProprietaryExtn::getInstance()->handleVendorNciMsg(dataLen, pData);
@@ -304,13 +331,13 @@ NFCSTATUS phNxpExtn_HandleVendorNciMsg(uint16_t dataLen,
   } else {
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Not vendor specific command!!",
                    __func__);
-    status = phNxpExtn_Write(dataLen, (uint8_t *)pData);
+    status = phNxpExtn_Write(dataLen, const_cast<uint8_t *>(pData));
   }
   return status;
 }
 
 void phNxpExtn_SendNotSupportedRsp(uint8_t subGidOid) {
-  vector<uint8_t> rsp{
+  std::vector<uint8_t> rsp{
       NCI_PROP_RSP_VAL,
       NCI_OEM_PROP_OID_VAL,
       PAYLOAD_TWO_LEN,
@@ -329,9 +356,11 @@ NFCSTATUS phNxpExtn_HandleVendorNciRspNtf(uint16_t dataLen, uint8_t *pData) {
   }
   if (PlatformAbstractionLayer::getInstance()->palGetChipType() ==
       DEFAULT_CHIP_TYPE) {
-    PlatformAbstractionLayer::getInstance()->processChipType((uint8_t *)pData,
+    PlatformAbstractionLayer::getInstance()->processChipType(static_cast<uint8_t *>(pData),
                                                             dataLen);
   }
+  // Must to call the stopWriteRspTimer to cancel the rsp timer
+  NfcExtensionWriter::getInstance()->stopWriteRspTimer(pData, dataLen);
   NFCSTATUS status =
       ProprietaryExtn::getInstance()->handleVendorNciRspNtf(dataLen, pData);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s prop status:%d", __func__,
@@ -369,7 +398,7 @@ void phNxpExtn_OnNfcHalStateUpdate(uint8_t halState) {
 void phNxpExtn_OnFwDnldStatusUpdate(uint8_t status) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter status:%d", __func__,
                  status);
-  ProprietaryExtn::getInstance()->updateFwDnlsStatus(status);
+  ProprietaryExtn::getInstance()->updateFwDnldStatus(status);
 }
 
 NFCSTATUS phNxpExtn_OnHandleHalEvent(uint8_t event, uint8_t event_status) {
@@ -392,6 +421,8 @@ NFCSTATUS phNxpExtn_OnHandleHalEvent(uint8_t event, uint8_t event_status) {
     break;
   case HANDLE_NFC_PRE_DISCOVER:
     event = EXT_NFC_PRE_DISCOVER;
+    if (PlatformAbstractionLayer::getInstance()->palIsHciPipeRequireToCreate())
+      AutoCard::getInstance()->phNxpNciHal_checkAndCreateApduPipe();
     break;
   default:
     break;
@@ -404,7 +435,7 @@ NFCSTATUS phNxpExtn_OnHandleHalEvent(uint8_t event, uint8_t event_status) {
 }
 
 NFCSTATUS phNxpExtn_Write(uint16_t dataLen, const uint8_t* pData) {
-  NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s NCI datalen:%d", __func__,
+  NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s NCI dataLen:%d", __func__,
                  dataLen);
   uint8_t *nciCmd = const_cast<uint8_t *>(pData);
   NFCSTATUS status =
@@ -416,6 +447,6 @@ NFCSTATUS phNxpExtn_Write(uint16_t dataLen, const uint8_t* pData) {
   return status;
 }
 
-void vendor_nfc_on_config_update(map<string, ConfigValue>* pConfigMap) {
+void vendor_nfc_on_config_update(std::map<std::string, ConfigValue>* pConfigMap) {
   PlatformAbstractionLayer::getInstance()->updateHalConfig(pConfigMap);
 }

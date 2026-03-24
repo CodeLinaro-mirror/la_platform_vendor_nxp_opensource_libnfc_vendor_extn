@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-typedef enum {
+typedef enum : uint8_t {
   EFDM_DISABLED = 0x00,
   EFDM_ENABLED,
   EFDM_DISABLED_CONFIG,
@@ -53,7 +53,7 @@ public:
    * and handled by extension library otherwise
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
-  NFCSTATUS processRfDiscCmd(vector<uint8_t> &rfDiscCmd);
+  NFCSTATUS processRfDiscCmd(std::vector<uint8_t> &rfDiscCmd);
 
   /**
    * @brief Releases all the resources
@@ -62,14 +62,13 @@ public:
    */
   static inline void finalize() {
     if (instance != nullptr) {
-      delete (instance);
-      instance = nullptr;
+      instance.reset();
     }
   }
 
 private:
   static constexpr uint8_t NCI_PARAM_ID_RF_FIELD_INFO = 0x80;
-  static LxDebug *instance;
+  static std::unique_ptr<LxDebug> instance;
   /* Private constructor to make class singleton*/
   LxDebug() = default;
   /* Private destructor to make class singleton*/
@@ -78,6 +77,7 @@ private:
   LxDebug &
   operator=(const LxDebug &) = delete; /* Deleted assignment operator */
   bool mIsEFDMStarted;
-  bool updateRFSetConfig(vector<uint8_t> &rfSetConfCmd);
+  bool updateRFSetConfig(std::vector<uint8_t> &rfSetConfCmd);
+  friend struct std::default_delete<LxDebug>;
 };
 #endif // LxDebug_H

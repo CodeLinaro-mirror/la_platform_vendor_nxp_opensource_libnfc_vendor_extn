@@ -49,15 +49,15 @@ public:
   NFCSTATUS handleVendorNciRspNtf(uint16_t dataLen, uint8_t *pData);
 
   /**
-   * @brief get FW version from NciStateMonitor & enque vendor specific
+   * @brief get FW version from NciStateMonitor & enqueue vendor specific
    * response.
    */
-  void fetchandSendFwVersionNtf();
+  void fetchAndSendFwVersionNtf();
 
   NfcFirmwareInfo();
 
 private:
-  static NfcFirmwareInfo *instance;
+  static std::unique_ptr<NfcFirmwareInfo> instance;
 };
 
 #endif // NFC_FIRMWARE_INFO_H

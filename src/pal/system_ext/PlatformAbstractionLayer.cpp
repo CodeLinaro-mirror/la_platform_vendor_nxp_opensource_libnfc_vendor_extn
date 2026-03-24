@@ -1,6 +1,6 @@
 /**
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -16,16 +16,18 @@
  *
  **/
 
-#include <thread>
 #include "PlatformAbstractionLayer.h"
+#include "ConfigHandler.h"
+#include "NfcConfig.h"
+#include "NfcExtensionApi.h"
 #include "NfcExtensionConstants.h"
 #include "NfcExtensionController.h"
-#include "NfcExtensionApi.h"
-#include "ConfigHandler.h"
+#include "WriterThread.h"
 #include <ProprietaryExtn.h>
 #include <phNxpConfig.h>
 #include <phNxpLog.h>
-#include "NfcConfig.h"
+#include <thread>
+#include <memory>
 
 #include <android/binder_manager.h>
 #include <vendor/nxp/hardware/nfc/2.0/INqNfc.h>
@@ -38,6 +40,9 @@
 #endif
 
 using android::sp;
+using std::map;
+using std::shared_ptr;
+using std::string;
 using INqNfc = vendor::nxp::hardware::nfc::V2_0::INqNfc;
 using INxpNfcAidl = ::aidl::vendor::nxp::nxpnfc_aidl::INxpNfc;
 
@@ -48,14 +53,19 @@ struct NxpNfcHal {
 
 string DEBUG_ENABLE_PROP_NAME = "nfc.debug_enabled";
 string NXPNFC_AIDL_HAL_SERVICE_NAME = "vendor.nxp.nxpnfc_aidl.INxpNfc/default";
-
-PlatformAbstractionLayer *PlatformAbstractionLayer::sPlatformAbstractionLayer;
+std::unique_ptr<PlatformAbstractionLayer>
+    PlatformAbstractionLayer::sPlatformAbstractionLayer = nullptr;
 string propVal;
 NxpNfcHal mNxpNfcHal;
 ConfigHandler *mConfigHandler;
+WriterThread &mWriterThread = WriterThread::getInstance();
 
 PlatformAbstractionLayer::PlatformAbstractionLayer() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
+  if (!mWriterThread.Start()) {
+    NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "Failed to Start WriterThread");
+    return;
+  }
   mConfigHandler = ConfigHandler::getInstance();
   getNxpNfcHal();
 }
@@ -66,20 +76,28 @@ PlatformAbstractionLayer::~PlatformAbstractionLayer() {
   mConfigHandler = nullptr;
   mNxpNfcHal.mNqHal_2_0= nullptr;
   mNxpNfcHal.aidlHalNxpNfc = nullptr;
+  // Close writer thread
+  if (!mWriterThread.Stop()) {
+    NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "Failed to Stop WriterThread");
+  }
 }
 
 PlatformAbstractionLayer *PlatformAbstractionLayer::getInstance() {
-  if (sPlatformAbstractionLayer == nullptr) {
-    sPlatformAbstractionLayer = new PlatformAbstractionLayer();
+  if (!sPlatformAbstractionLayer) {
+    sPlatformAbstractionLayer = std::unique_ptr<PlatformAbstractionLayer>(
+        new PlatformAbstractionLayer());
   }
-  return sPlatformAbstractionLayer;
+  return sPlatformAbstractionLayer.get();
 }
 
 void PlatformAbstractionLayer::getNxpNfcHal() {
-  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter checkAIDLService", __func__);
-  ::ndk::SpAIBinder binder(
-      AServiceManager_checkService(NXPNFC_AIDL_HAL_SERVICE_NAME.c_str()));
-  mNxpNfcHal.aidlHalNxpNfc = INxpNfcAidl::fromBinder(binder);
+  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
+  // Check if NFC AIDL is declared or not
+  if (AServiceManager_isDeclared(NXPNFC_AIDL_HAL_SERVICE_NAME.c_str())) {
+    const ::ndk::SpAIBinder binder(
+        AServiceManager_waitForService(NXPNFC_AIDL_HAL_SERVICE_NAME.c_str()));
+    mNxpNfcHal.aidlHalNxpNfc = INxpNfcAidl::fromBinder(binder);
+  }
   if (mNxpNfcHal.aidlHalNxpNfc == nullptr) {
     NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s: HIDL INxpNfc::tryGetService()", __func__);
@@ -101,54 +119,27 @@ NFCSTATUS PlatformAbstractionLayer::palenQueueWrite(const uint8_t *pBuffer,
                                                     uint16_t wLength) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter wLength:%d", __func__,
                  wLength);
-  vector<uint8_t> pBufferCpy(wLength);
-  memcpy(pBufferCpy.data(), pBuffer, wLength);
-  thread(&PlatformAbstractionLayer::enQueueWriteInternal, this,
-         std::move(pBufferCpy), wLength)
-      .detach();
-  return NFCSTATUS_SUCCESS;
-}
-
-void PlatformAbstractionLayer::enQueueWriteInternal(vector<uint8_t> buffer,
-                                                    uint16_t wLength) {
-  NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter wLength:%d", __func__,
-                 wLength);
-  if (getNfcVendorExtnCb() != nullptr) {
-    if (getNfcVendorExtnCb()->aidlHal != nullptr) {
-      int ret;
-      getNfcVendorExtnCb()->aidlHal->write(buffer, &ret);
-    } else if (getNfcVendorExtnCb()->hidlHal != nullptr) {
-      ::android::hardware::nfc::V1_0::NfcData data;
-      data.setToExternal(buffer.data(), wLength);
-      getNfcVendorExtnCb()->hidlHal->write(data);
-    } else {
-      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s No HAL to Write!", __func__);
-    }
-  } else {
-    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s No Vendor Extension CB!",
-                   __func__);
+  if (!mWriterThread.Post(pBuffer, wLength)) {
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+                   "%s: Failed to post msg to WriterThread", __func__);
+    return NFCSTATUS_FAILED;
   }
+  return NFCSTATUS_SUCCESS;
 }
 
 NFCSTATUS PlatformAbstractionLayer::palenQueueRspNtf(const uint8_t *pBuffer, uint16_t wLength) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter wLength:%d", __func__, wLength);
-
-  auto bufferCopy = std::make_shared<std::vector<uint8_t>>(pBuffer, pBuffer + wLength);
-
-  std::thread([this, wLength, bufferCopy]() {
-      palSendNfcDataCallback(wLength, bufferCopy->data());
-  }).detach();
-
+  palSendNfcDataCallback(wLength, pBuffer);
   return NFCSTATUS_SUCCESS;
 }
 
-void PlatformAbstractionLayer::palRequestHALcontrol(void) {
+void PlatformAbstractionLayer::palRequestHalControl(void) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
   /* Grant the control as this is system(libnfc_nci) context */
   NfcExtensionController::getInstance()->halControlGranted();
 }
 
-void PlatformAbstractionLayer::palReleaseHALcontrol(void) {
+void PlatformAbstractionLayer::palReleaseHalControl(void) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
 }
 
@@ -173,9 +164,7 @@ void PlatformAbstractionLayer::palSendNfcDataCallback(uint16_t dataLen,
 
 void PlatformAbstractionLayer::palEnQueueEvt(uint8_t evt, uint8_t evtStatus) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter evt: %d", __func__, evt);
-  std::thread([this, evt, evtStatus]() {
-    palSendNfcEventCallback(evt, evtStatus);
-  }).detach();
+  palSendNfcEventCallback(evt, evtStatus);
 }
 
 void PlatformAbstractionLayer::palSendNfcEventCallback(uint8_t evt, uint8_t evtStatus) {
@@ -212,7 +201,7 @@ uint32_t PlatformAbstractionLayer::palGetLibNciConfig(const char* key, bool& fou
   if (it != libNfcNciConfigMap.end()) {
       found = true;
       const std::string& legacyKey = it->second.first;
-      uint32_t defaultValue = it->second.second;  // Get default value from table
+      const uint32_t defaultValue = it->second.second;  // Get default value from table
       return NfcConfig::getUnsigned(legacyKey, defaultValue);
   }
   found = false;
@@ -223,7 +212,7 @@ uint8_t PlatformAbstractionLayer::palGetNxpNumValue(const char *name,
                                                     void *pValue,
                                                     unsigned long len) {
   bool foundInLegacy = false;
-  uint32_t legacyValue = palGetLibNciConfig(name, foundInLegacy);
+  const uint32_t legacyValue = palGetLibNciConfig(name, foundInLegacy);
 
   if (foundInLegacy) {
     *(static_cast<unsigned long *>(pValue)) = (unsigned long)legacyValue;
@@ -234,10 +223,11 @@ uint8_t PlatformAbstractionLayer::palGetNxpNumValue(const char *name,
 }
 
 uint8_t PlatformAbstractionLayer::palEnableDisableDebugLog(uint8_t enable) {
-  bool status = setVendorParam(DEBUG_ENABLE_PROP_NAME,
-                                                   enable ? "1" : "0");
-  status = phNxpExtLog_EnableDisableLogLevel(enable);
-  return status;
+
+  if (!setVendorParam(DEBUG_ENABLE_PROP_NAME, enable ? "1" : "0"))
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+        "%s setVendorParam failed", __func__);
+  return phNxpExtLog_EnableDisableLogLevel(enable);;
 }
 
 bool PlatformAbstractionLayer::setVendorParam(const std::string& paramKey,
@@ -292,3 +282,22 @@ void PlatformAbstractionLayer::updateHalConfig(
     map<string, ConfigValue>* pConfigMap) {
   mConfigHandler->updateConfig(pConfigMap);
 }
+
+NFCSTATUS PlatformAbstractionLayer::palNfcTmlWrite(uint8_t *pBuffer,
+                                                   uint16_t wLength) {
+  return NFCSTATUS_FAILED;
+}
+bool PlatformAbstractionLayer::palIsHciPipeRequireToCreate() { return false; }
+
+std::vector<uint8_t> PlatformAbstractionLayer::palGetDiscoveryCommand() {
+  return {};
+}
+
+NFCSTATUS PlatformAbstractionLayer::palNfcSendExtCmd(uint16_t cmd_len,
+                                                     uint8_t *p_cmd,
+                                                     uint16_t *rsp_len,
+                                                     uint8_t *p_rsp) {
+  return NFCSTATUS_FAILED;
+}
+
+bool PlatformAbstractionLayer::palGetObserveModeStatus() { return false; }
