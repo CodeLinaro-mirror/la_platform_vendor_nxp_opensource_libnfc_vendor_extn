@@ -125,7 +125,7 @@ public:
    * @return void
    *
    */
-  void updateFwDnlsStatus(uint8_t status);
+  void updateFwDnldStatus(uint8_t status);
   /**
    * @brief HAL updates the failure and error
    *        events through this function
@@ -154,13 +154,12 @@ public:
    */
   static inline void finalize() {
     if (sProprietaryExtn != nullptr) {
-      delete (sProprietaryExtn);
-      sProprietaryExtn = nullptr;
+      sProprietaryExtn.reset();
     }
   }
 
 private:
-  static ProprietaryExtn *sProprietaryExtn; // singleton object
+  static std::unique_ptr<ProprietaryExtn> sProprietaryExtn;
   /**
    * @brief Initialize member variables.
    * @return None
@@ -205,5 +204,6 @@ private:
       nullptr;
   fp_prop_extn_process_extn_write_t fp_prop_extn_process_extn_write = nullptr;
   void* p_prop_extn_handle = nullptr;
+  friend struct std::default_delete<ProprietaryExtn>;
 };
 #endif // PROP_EXTENSION_H

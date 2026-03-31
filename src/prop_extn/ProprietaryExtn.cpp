@@ -22,7 +22,7 @@
 #include <phNxpLog.h>
 #include <string>
 
-ProprietaryExtn *ProprietaryExtn::sProprietaryExtn;
+std::unique_ptr<ProprietaryExtn> ProprietaryExtn::sProprietaryExtn = nullptr;
 
 ProprietaryExtn::ProprietaryExtn() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
@@ -34,10 +34,10 @@ ProprietaryExtn::~ProprietaryExtn() {
 }
 
 ProprietaryExtn *ProprietaryExtn::getInstance() {
-  if (sProprietaryExtn == nullptr) {
-    sProprietaryExtn = new ProprietaryExtn();
+  if (!sProprietaryExtn) {
+    sProprietaryExtn = std::unique_ptr<ProprietaryExtn>(new ProprietaryExtn());
   }
-  return sProprietaryExtn;
+  return sProprietaryExtn.get();
 }
 void ProprietaryExtn::deInit() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
@@ -45,7 +45,7 @@ void ProprietaryExtn::deInit() {
     fp_prop_extn_deinit();
   }
   if (p_prop_extn_handle != nullptr) {
-    int32_t status = dlclose(p_prop_extn_handle);
+    const int32_t status = dlclose(p_prop_extn_handle);
     dlerror(); /* Clear any existing error */
     if (status != 0) {
       NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Free library file failed",
@@ -123,7 +123,7 @@ NFCSTATUS ProprietaryExtn::handleHalEvent(uint8_t event) {
   return NFCSTATUS_EXTN_FEATURE_FAILURE;
 }
 
-void ProprietaryExtn::updateFwDnlsStatus(uint8_t status) {
+void ProprietaryExtn::updateFwDnldStatus(uint8_t status) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter status:%d", __func__,
                  status);
   if (fp_prop_extn_update_fw_dnld_status != nullptr) {
@@ -132,8 +132,8 @@ void ProprietaryExtn::updateFwDnlsStatus(uint8_t status) {
 }
 
 NFCSTATUS ProprietaryExtn::processExtnWrite(uint16_t *dataLen, uint8_t *pData) {
-  NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter dataLen:%d", __func__,
-                 dataLen);
+  NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter dataLen:%u", __func__,
+                 *dataLen);
   if (fp_prop_extn_process_extn_write != nullptr) {
     return fp_prop_extn_process_extn_write(dataLen, pData);
   }
@@ -150,91 +150,91 @@ void ProprietaryExtn::setupPropExtension(std::string propLibPath) {
                   __func__, propLibPath.c_str(), dlerror());
     return;
   }
-
-  if ((fp_prop_extn_init = (fp_prop_extn_init_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_LibInit")) == NULL) {
+  fp_prop_extn_init = reinterpret_cast<fp_prop_extn_init_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_LibInit"));
+  if (fp_prop_extn_init == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_LibInit !!", __func__);
   }
-
-  if ((fp_prop_extn_deinit = (fp_prop_extn_deinit_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_LibDeInit")) == NULL) {
+  fp_prop_extn_deinit = reinterpret_cast<fp_prop_extn_deinit_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_LibDeInit"));
+  if (fp_prop_extn_deinit == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Failed to find deInit !!",
                    __func__);
   }
-
-  if ((fp_prop_extn_snd_vnd_msg = (fp_prop_extn_snd_vnd_msg_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_HandleVendorNciMsg")) == NULL) {
+  fp_prop_extn_snd_vnd_msg = reinterpret_cast<fp_prop_extn_snd_vnd_msg_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_HandleVendorNciMsg"));
+  if (fp_prop_extn_snd_vnd_msg == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_HandleVendorNciMsg !!",
                    __func__);
   }
-
-  if ((fp_prop_extn_snd_vnd_rsp_ntf = (fp_prop_extn_snd_vnd_rsp_ntf_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_HandleVendorNciRspNtf")) == NULL) {
+  fp_prop_extn_snd_vnd_rsp_ntf = reinterpret_cast<fp_prop_extn_snd_vnd_rsp_ntf_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_HandleVendorNciRspNtf"));
+  if (fp_prop_extn_snd_vnd_rsp_ntf == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_HandleVendorNciRspNtf !!",
                    __func__);
   }
-
-  if ((fp_map_gid_oid_to_gen_cmd = (fp_map_gid_oid_to_gen_cmd_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_MapGidOidToGenCmd")) == NULL) {
+  fp_map_gid_oid_to_gen_cmd = reinterpret_cast<fp_map_gid_oid_to_gen_cmd_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_MapGidOidToGenCmd"));
+  if (fp_map_gid_oid_to_gen_cmd == NULL) {
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_MapGidOidToGenCmd !!",
                    __func__);
   }
-
-  if ((fp_map_gid_oid_to_prop_rsp_ntf = (fp_map_gid_oid_to_prop_rsp_ntf_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_MapGidOidToPropRspNtf")) == NULL) {
+  fp_map_gid_oid_to_prop_rsp_ntf = reinterpret_cast<fp_map_gid_oid_to_prop_rsp_ntf_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_MapGidOidToPropRspNtf"));
+  if (fp_map_gid_oid_to_prop_rsp_ntf == NULL) {
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_MapGidOidToPropRspNtf !!",
                    __func__);
   }
-
-  if ((fp_prop_extn_update_nfc_hal_state = (fp_prop_extn_update_nfc_hal_state_t)
-           dlsym(p_prop_extn_handle, "phNxpProp_UpdateNfcHalState")) == NULL) {
+  fp_prop_extn_update_nfc_hal_state = reinterpret_cast<fp_prop_extn_update_nfc_hal_state_t>
+           (dlsym(p_prop_extn_handle, "phNxpProp_UpdateNfcHalState"));
+  if (fp_prop_extn_update_nfc_hal_state == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_UpdateNfcHalState !!",
                    __func__);
   }
-
-  if ((fp_prop_extn_update_rf_state = (fp_prop_extn_update_rf_state_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_UpdateRfState")) == NULL) {
+  fp_prop_extn_update_rf_state = reinterpret_cast<fp_prop_extn_update_rf_state_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_UpdateRfState"));
+  if (fp_prop_extn_update_rf_state == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_UpdateRfState !!", __func__);
   }
-
-  if ((fp_prop_extn_on_write_complete = (fp_prop_extn_on_write_complete_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_OnWriteComplete")) == NULL) {
+  fp_prop_extn_on_write_complete = reinterpret_cast<fp_prop_extn_on_write_complete_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_OnWriteComplete"));
+  if (fp_prop_extn_on_write_complete == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_OnWriteComplete !!", __func__);
   }
-
-  if ((fp_prop_extn_on_hal_control_granted =
-           (fp_prop_extn_on_hal_control_granted_t)dlsym(
-               p_prop_extn_handle, "phNxpProp_OnHalControlGranted")) == NULL) {
+  fp_prop_extn_on_hal_control_granted =
+           reinterpret_cast<fp_prop_extn_on_hal_control_granted_t>(dlsym(
+               p_prop_extn_handle, "phNxpProp_OnHalControlGranted"));
+  if (fp_prop_extn_on_hal_control_granted == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_OnHalControlGranted !!",
                    __func__);
   }
-
-  if ((fp_prop_extn_handle_hal_event = (fp_prop_extn_handle_hal_event_t)dlsym(
-           p_prop_extn_handle, "phNxpProp_HandleHalEvent")) == NULL) {
+  fp_prop_extn_handle_hal_event = reinterpret_cast<fp_prop_extn_handle_hal_event_t>(dlsym(
+           p_prop_extn_handle, "phNxpProp_HandleHalEvent"));
+  if (fp_prop_extn_handle_hal_event == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_HandleHalEvent !!", __func__);
   }
-
-  if ((fp_prop_extn_update_fw_dnld_status =
-           (fp_prop_extn_update_fw_dnld_status_t)dlsym(
-               p_prop_extn_handle, "phNxpProp_FwDnldStatusUpdate")) == NULL) {
+  fp_prop_extn_update_fw_dnld_status =
+           reinterpret_cast<fp_prop_extn_update_fw_dnld_status_t>(dlsym(
+               p_prop_extn_handle, "phNxpProp_FwDnldStatusUpdate"));
+  if (fp_prop_extn_update_fw_dnld_status == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_FwDnldStatusUpdate !!",
                    __func__);
   }
-
-  if ((fp_prop_extn_process_extn_write =
-           (fp_prop_extn_process_extn_write_t)dlsym(
-               p_prop_extn_handle, "phNxpProp_ProcessExtnWrite")) == NULL) {
+  fp_prop_extn_process_extn_write =
+           reinterpret_cast<fp_prop_extn_process_extn_write_t>(dlsym(
+               p_prop_extn_handle, "phNxpProp_ProcessExtnWrite"));
+  if (fp_prop_extn_process_extn_write == NULL) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Failed to find phNxpProp_ProcessExtnWrite !!",
                    __func__);

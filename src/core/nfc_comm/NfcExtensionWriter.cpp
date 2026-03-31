@@ -22,7 +22,8 @@
 #include "PlatformAbstractionLayer.h"
 #include <phNxpLog.h>
 
-NfcExtensionWriter *NfcExtensionWriter::sNfcExtensionWriter = nullptr;
+std::unique_ptr<NfcExtensionWriter> NfcExtensionWriter::sNfcExtensionWriter =
+    nullptr;
 
 NfcExtensionWriter::NfcExtensionWriter() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
@@ -30,16 +31,19 @@ NfcExtensionWriter::NfcExtensionWriter() {
 
 NfcExtensionWriter::~NfcExtensionWriter() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  mHalCtrlTimer.kill(&mHalCtrlTimerId);
+  mWriteRspTimer.kill(&mWriteRspTimerId);
 }
 
 NfcExtensionWriter *NfcExtensionWriter::getInstance() {
-  if (sNfcExtensionWriter == nullptr) {
-    sNfcExtensionWriter = new NfcExtensionWriter();
+  if (!sNfcExtensionWriter) {
+    sNfcExtensionWriter =
+        std::unique_ptr<NfcExtensionWriter>(new NfcExtensionWriter());
   }
-  return sNfcExtensionWriter;
+  return sNfcExtensionWriter.get();
 }
 
-void NfcExtensionWriter::onhalControlGrant() {
+void NfcExtensionWriter::onHalControlGrant() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
   stopHalCtrlTimer();
 }
@@ -49,24 +53,25 @@ void NfcExtensionWriter::stopHalCtrlTimer() {
   mHalCtrlTimer.kill(&mHalCtrlTimerId);
 }
 
-static void halRequestControlTimeoutCbk(union sigval val) {
+void NfcExtensionWriter::halRequestControlTimeoutCbk(union sigval val) {
   UNUSED_PROP(val);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter ", __func__);
+  getInstance()->mHalCtrlTimer.kill(&getInstance()->mHalCtrlTimerId);
   NfcExtensionController::getInstance()->halRequestControlTimedout();
   return;
 }
 
-void NfcExtensionWriter::releaseHALcontrol() {
+void NfcExtensionWriter::releaseHalControl() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
   stopHalCtrlTimer();
-  PlatformAbstractionLayer::getInstance()->palReleaseHALcontrol();
+  PlatformAbstractionLayer::getInstance()->palReleaseHalControl();
 }
 
-void NfcExtensionWriter::requestHALcontrol() {
+void NfcExtensionWriter::requestHalControl() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter ", __func__);
   if (mHalCtrlTimer.set(NXP_EXTNS_HAL_REQUEST_CTRL_TIMEOUT_IN_MS, NULL,
                         halRequestControlTimeoutCbk, &mHalCtrlTimerId)) {
-    PlatformAbstractionLayer::getInstance()->palRequestHALcontrol();
+    PlatformAbstractionLayer::getInstance()->palRequestHalControl();
   } else {
     NfcExtensionController::getInstance()
         ->getCurrentEventHandler()
@@ -76,9 +81,12 @@ void NfcExtensionWriter::requestHALcontrol() {
   }
 }
 
-static void writeRspTimeoutCbk(union sigval val) {
-  UNUSED_PROP(val);
+void NfcExtensionWriter::writeRspTimeoutCbk(union sigval val) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
+  NfcExtensionWriter *writer = static_cast<NfcExtensionWriter *>(val.sival_ptr);
+  if (writer) {
+    writer->mWriteRspTimer.kill(&writer->mWriteRspTimerId);
+  }
   NfcExtensionWriter &mExtWriter = *NfcExtensionWriter::getInstance();
   if (mExtWriter.lastNciCmd.size() >= 3) {
     PlatformAbstractionLayer::getInstance()->setVendorParam("nfc.cmd_timeout",
@@ -99,7 +107,8 @@ NFCSTATUS NfcExtensionWriter::write(const uint8_t *pBuffer, uint16_t wLength,
                  wLength);
   lastNciCmd.clear();
   lastNciCmd.assign(pBuffer, pBuffer + wLength);
-  if (mWriteRspTimer.set(timeout, NULL, writeRspTimeoutCbk, &mWriteRspTimerId)) {
+  if (mWriteRspTimer.set(timeout, static_cast<void*>(this), writeRspTimeoutCbk,
+                         &mWriteRspTimerId)) {
     cmdData.clear();
     cmdData.assign(pBuffer, pBuffer + wLength);
     return PlatformAbstractionLayer::getInstance()->palenQueueWrite(pBuffer, wLength);
@@ -122,10 +131,10 @@ void NfcExtensionWriter::stopWriteRspTimer(const uint8_t *pRspBuffer,
                                            uint16_t rspLength) {
   if (cmdData.size() >= NCI_PAYLOAD_LEN_INDEX &&
       rspLength >= NCI_PAYLOAD_LEN_INDEX) {
-    uint8_t cmdGid = (cmdData[NCI_GID_INDEX] & EXT_NCI_GID_MASK);
-    uint8_t cmdOid = (cmdData[NCI_OID_INDEX] & EXT_NCI_OID_MASK);
-    uint8_t rspGid = (pRspBuffer[NCI_GID_INDEX] & EXT_NCI_GID_MASK);
-    uint8_t rspOid = (pRspBuffer[NCI_OID_INDEX] & EXT_NCI_OID_MASK);
+    const uint8_t cmdGid = (cmdData[NCI_GID_INDEX] & EXT_NCI_GID_MASK);
+    const uint8_t cmdOid = (cmdData[NCI_OID_INDEX] & EXT_NCI_OID_MASK);
+    const uint8_t rspGid = (pRspBuffer[NCI_GID_INDEX] & EXT_NCI_GID_MASK);
+    const uint8_t rspOid = (pRspBuffer[NCI_OID_INDEX] & EXT_NCI_OID_MASK);
 
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "%s Enter cmdGid:%d, cmdOid:%d, rspGid:%d, rspOid:%d,",

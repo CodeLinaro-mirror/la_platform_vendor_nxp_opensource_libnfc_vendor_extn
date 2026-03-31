@@ -34,11 +34,11 @@
  * \note define as per NCI specification aligned with SSG
  *
  */
-enum class HandlerType {
+enum class HandlerType : uint8_t {
   /**
    * @brief indicates default handler
    */
-  DEFAULT,
+  DEFAULT = 0X00,
   /**
    * @brief indicates lxdebug feature handler
    */
@@ -81,7 +81,7 @@ public:
   static NfcExtensionController *getInstance();
 
   /**
-   * @brief Add the event handler and it's type to handler's list of controller.
+   * @brief Add the event handler and its type to handler's list of controller.
    * @return void
    *
    */
@@ -226,13 +226,13 @@ public:
    */
   static inline void finalize() {
     if (sNfcExtensionController != nullptr) {
-      delete (sNfcExtensionController);
-      sNfcExtensionController = nullptr;
+      sNfcExtensionController.reset();
     }
   }
 
 private:
-  static NfcExtensionController *sNfcExtensionController; // singleton object
+  static std::unique_ptr<NfcExtensionController>
+      sNfcExtensionController; // singleton object
   std::shared_ptr<IEventHandler> mIEventHandler;
   std::shared_ptr<IEventHandler> mDefaultEventHandler;
   // TODO: check, if there are any better than using map as it takes up memory
@@ -258,7 +258,10 @@ private:
    *
    */
   ~NfcExtensionController();
-
+  // in order to keep destructor as private, we need to have friend struct
+  NfcExtensionController(const NfcExtensionController &) = delete;
+  NfcExtensionController &operator=(const NfcExtensionController &) = delete;
+  friend struct std::default_delete<NfcExtensionController>;
   /**
    * @brief Gets the current event handler based on active feature.
    * @return returns the handler of active feature else returns

@@ -22,12 +22,15 @@
 #include <android-base/strings.h>
 #include <phNxpLog.h>
 #include <stdio.h>
-#include <ranges>
+#include <locale>
 
+using std::map;
+using std::string;
+using std::vector;
 using namespace ::android::base;
-ConfigHandler* ConfigHandler::sConfigHandler;
+std::unique_ptr<ConfigHandler> ConfigHandler::sConfigHandler = nullptr;
 
-ConfigHandler::ConfigHandler() {
+ConfigHandler::ConfigHandler(): mpConfigMap(nullptr) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
 }
 
@@ -37,35 +40,46 @@ ConfigHandler::~ConfigHandler() {
 
 ConfigHandler* ConfigHandler::getInstance() {
   if (sConfigHandler == nullptr) {
-    sConfigHandler = new ConfigHandler();
+    sConfigHandler = std::unique_ptr<ConfigHandler>(new ConfigHandler());
   }
-  return sConfigHandler;
+  return sConfigHandler.get();
 }
 
-map<string, ConfigValue> ConfigHandler::parseFromString(string input) {
+map<string, ConfigValue> ConfigHandler::parseFromString(const std::string& input) {
   map<string, ConfigValue> configs;
-  for (auto lineR : std::views::split(input, '\n')) {
-    string line(lineR.begin(), lineR.end());
+  if (input.empty()) {
+    // Handle the empty string case appropriately
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+                   "Config string is empty. Skipping parsing.");
+    return configs;
+  }
+  std::stringstream ss(input);
+  const std::locale localeWithCType(std::locale::classic(), new std::ctype<char>);
+  const std::locale localeWithNumGet(localeWithCType, new std::num_get<char>);
+  const std::locale customLocale(localeWithNumGet, new std::num_put<char>);
+  ss.imbue(customLocale);
+  std::string line;
+  while (std::getline(ss, line)) {
     line = Trim(line);
-    if (line.empty()) continue;
-    if (line.at(0) == '#') continue;
-    if (line.at(0) == 0) continue;
-
+    // Skip empty lines and comments
+    if (line.empty() || line[0] == '#' || line[0] == '\0') {
+      continue;
+    }
     auto search = line.find('=');
     CHECK(search != string::npos);
 
     string key(Trim(line.substr(0, search)));
-    string value_string(Trim(line.substr(search + 1, string::npos)));
+    const string value_string(Trim(line.substr(search + 1, string::npos)));
     ConfigValue value;
-    bool value_parsed = value.parseFromString(value_string);
+    const bool value_parsed = value.parseFromString(value_string);
     CHECK(value_parsed);
-    configs.emplace(key, value);
+    configs.emplace(std::move(key), std::move(value));
   }
   return configs;
 }
 
 map<string, ConfigValue> ConfigHandler::loadNfcNxpConfig() {
-  string confString = PlatformAbstractionLayer::getInstance()->getVendorParam(
+  const string confString = PlatformAbstractionLayer::getInstance()->getVendorParam(
       "libnfc-nxp.conf");
   map<string, ConfigValue> configs;
   if (!confString.empty()) {
@@ -84,15 +98,15 @@ string ConfigHandler::getConfigValueStr(ConfigValue value) {
   } else if (value.getType() == ConfigValue::STRING) {
     valueStr = value.getString();
   } else if (value.getType() == ConfigValue::BYTES) {
-    vector<uint8_t> values = value.getBytes();
-    size_t bufferSize = values.size() * 5 + 1;
+    const vector<uint8_t> values = value.getBytes();
+    const size_t bufferSize = values.size() * 5 + 1;
     char buffer[bufferSize];
     memset(buffer, 0, bufferSize);
     size_t offset = 0;
     for (uint8_t val : values) {
       offset += snprintf(buffer + offset, bufferSize - offset, "0x%02X ", val);
     }
-    PlatformAbstractionLayer::getInstance()->palMemcpy(&valueStr, bufferSize,
+    PlatformAbstractionLayer::getInstance()->palMemCpy(&valueStr, bufferSize,
                                                        &buffer, bufferSize);
   }
   return valueStr;
@@ -103,13 +117,12 @@ void ConfigHandler::adaptLegacySameKeyType(
   auto oemPair = nxpNfcConfig.find(oemKey);
   if (oemPair == nxpNfcConfig.end()) {
     oemPair = mpConfigMap->find(oemKey);
+    if (oemPair == mpConfigMap->end()) {
+      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s %s Conf Not found!",
+                     __func__, oemKey.c_str());
+      return;
+    }
   }
-  if (oemPair == mpConfigMap->end()) {
-    NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s %s Conf Not found!", __func__,
-                   oemKey.c_str());
-    return;
-  }
-
   auto configValue = oemPair->second;
   if (strcmp(oemKey.c_str(), NAME_NXP_T4T_NFCEE_ENABLE) == 0) {
     configValue = ConfigValue(oemPair->second.getUnsigned() & 0x01);
@@ -132,11 +145,11 @@ void ConfigHandler::adaptLegacyDiffKeyType(
     auto oemPair = nxpNfcConfig.find(oemKey);
     if (oemPair == nxpNfcConfig.end()) {
       oemPair = mpConfigMap->find(oemKey);
-    }
-    if (oemPair == mpConfigMap->end()) {
-      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s %s Conf Not found!",
-                     __func__, oemKey.c_str());
-      continue;
+      if (oemPair == mpConfigMap->end()) {
+        NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s %s Conf Not found!",
+                       __func__, oemKey.c_str());
+        continue;
+      }
     }
     if (oemPair->second.getType() != ConfigValue::UNSIGNED) {
       NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
@@ -157,8 +170,8 @@ void ConfigHandler::adaptLegacyDiffKeyType(
   }
 }
 
-void ConfigHandler::adaptLegacyConfigs(map<string, ConfigValue> nxpNfcConfig) {
-  map<vector<string>, string> updateConfigMap{
+void ConfigHandler::adaptLegacyConfigs(const map<string, ConfigValue>& nxpNfcConfig) {
+  const map<vector<string>, string> updateConfigMap{
       {{NAME_NXP_T4T_NFCEE_ENABLE}, NAME_T4T_NFCEE_ENABLE},
       {{NAME_OFF_HOST_SIM_PIPE_ID, NAME_OFF_HOST_SIM2_PIPE_ID,
         NAME_OFF_HOST_ESIM_PIPE_ID, NAME_OFF_HOST_ESIM2_PIPE_ID},
@@ -260,11 +273,12 @@ void ConfigHandler::mapRouteConfig(map<string, ConfigValue> nxpNfcConfig) {
     auto oemRoutePair = mpConfigMap->find(oemRouteName);
     if (oemRoutePair == mpConfigMap->end()) {
       oemRoutePair = nxpNfcConfig.find(oemRouteName);
-    }
-    if (oemRoutePair == nxpNfcConfig.end()) {
-      NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Route Conf '%s' not found!",
-                     __func__, oemRouteName.c_str());
-      continue;
+      if (oemRoutePair == nxpNfcConfig.end()) {
+        NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
+                       "%s Route Conf '%s' not found!", __func__,
+                       oemRouteName.c_str());
+        continue;
+      }
     }
     if (oemRoutePair->second.getType() == ConfigValue::UNSIGNED) {
       mapUnsignedRouteConfig(oemRoutePair->second.getUnsigned(), aospRouteName);
@@ -272,7 +286,7 @@ void ConfigHandler::mapRouteConfig(map<string, ConfigValue> nxpNfcConfig) {
       mapByteRouteConfig(oemRoutePair->second.getBytes(), aospRouteName);
     } else {
       NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
-                     "%s Unkown Route value type '%d' for  %s!", __func__,
+                     "%s Unknown Route value type '%d' for  %s!", __func__,
                      oemRoutePair->second.getType(), oemRouteName.c_str());
     }
   }

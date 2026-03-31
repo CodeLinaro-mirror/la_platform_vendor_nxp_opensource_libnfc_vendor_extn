@@ -20,24 +20,25 @@
 #include <NfcFirmwareInfo.h>
 #include <phNxpLog.h>
 
-NfcFirmwareInfo *NfcFirmwareInfo::instance = nullptr;
+using std::vector;
+std::unique_ptr<NfcFirmwareInfo> NfcFirmwareInfo::instance = nullptr;
 
 NfcFirmwareInfo::NfcFirmwareInfo() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
 }
 
 NfcFirmwareInfo *NfcFirmwareInfo::getInstance() {
-  if (instance == nullptr) {
-    instance = new NfcFirmwareInfo();
+  if (!instance) {
+    instance = std::unique_ptr<NfcFirmwareInfo>(new NfcFirmwareInfo());
   }
-  return instance;
+  return instance.get();
 }
 
-void NfcFirmwareInfo::fetchandSendFwVersionNtf() {
+void NfcFirmwareInfo::fetchAndSendFwVersionNtf() {
   vector<uint8_t> FW_VER_NCI_VENDOR_RSP = {
       NCI_PROP_RSP_VAL, NCI_ROW_PROP_OID_VAL, PAYLOAD_TWO_LEN,
       FW_VERSION_SUB_GIDOID, RESPONSE_STATUS_OK};
-  uint8_t FwVerNciVendorRspLen = FW_VER_NCI_VENDOR_RSP.size();
+  const uint8_t FwVerNciVendorRspLen = FW_VER_NCI_VENDOR_RSP.size();
 
   vector<uint8_t> fwVersion = NciStateMonitor::getInstance()->getFwVersion();
 
@@ -58,10 +59,10 @@ NFCSTATUS NfcFirmwareInfo::handleVendorNciMessage(uint16_t dataLen,
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "NfcFirmwareInfo %s Enter dataLen:%d",
                  __func__, dataLen);
   static constexpr uint8_t FW_VERSION_OID = 0x0F;
-  uint8_t subOid = pData[SUB_GID_OID_INDEX] & 0x0F;
+  const uint8_t subOid = pData[SUB_GID_OID_INDEX] & 0x0F;
 
   if (subOid == FW_VERSION_OID) {
-    fetchandSendFwVersionNtf();
+    fetchAndSendFwVersionNtf();
     return NFCSTATUS_EXTN_FEATURE_SUCCESS;
   }
   return NFCSTATUS_EXTN_FEATURE_FAILURE;

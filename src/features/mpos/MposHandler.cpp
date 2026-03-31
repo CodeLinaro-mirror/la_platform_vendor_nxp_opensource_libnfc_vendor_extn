@@ -70,10 +70,10 @@ void MposHandler::onFeatureStart() {
 }
 
 void MposHandler::onFeatureEnd() {
-  mPosMngr->isTimerStarted = false;
+  mPosMngr->setTimerStarted(false);
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "MposHandler::%s Enter", __func__);
   mPosMngr->updateState(MPOS_STATE_IDLE);
-  NfcExtensionWriter::getInstance()->releaseHALcontrol();
+  NfcExtensionWriter::getInstance()->releaseHalControl();
   mPosMngr->tagOperationTimer.kill(&mPosMngr->tagOperationTimerId);
   mPosMngr->tagRemovalTimer.kill(&mPosMngr->tagRemovalTimerId);
   mPosMngr->startStopGuardTimer.kill(&mPosMngr->startStopGuardTimerId);
@@ -113,7 +113,7 @@ NFCSTATUS MposHandler::handleVendorNciMessage(uint16_t dataLen,
       mPosMngr->tagRemovalTimer.kill(&mPosMngr->tagRemovalTimerId);
       mPosMngr->startStopGuardTimer.kill(&mPosMngr->startStopGuardTimerId);
       mPosMngr->updateState(MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD);
-      NfcExtensionWriter::getInstance()->requestHALcontrol();
+      NfcExtensionWriter::getInstance()->requestHalControl();
       resp[SUB_GID_OID_RSP_STATUS_INDEX] = RESPONSE_STATUS_OK;
     }
     PlatformAbstractionLayer::getInstance()->palSendNfcDataCallback(
@@ -130,10 +130,7 @@ NFCSTATUS MposHandler::handleVendorNciRspNtf(uint16_t dataLen, uint8_t *pData) {
                  "Enter dataLen:%d",
                  __func__, dataLen);
   // Convert the raw pointer to a vector
-  std::vector<uint8_t> pDataVec(pData, pData + dataLen);
-
-  // Must to call the stopWriteRspTimer to cancel the rsp timer
-  NfcExtensionWriter::getInstance()->stopWriteRspTimer(pData, dataLen);
+  const std::vector<uint8_t> pDataVec(pData, pData + dataLen);
 
   return mPosMngr->processMposNciRspNtf(pDataVec);
 }
@@ -146,7 +143,7 @@ void MposHandler::onWriteComplete(uint8_t status) {
 
 void MposHandler::halControlGranted() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter ", __func__);
-  NfcExtensionWriter::getInstance()->onhalControlGrant();
+  NfcExtensionWriter::getInstance()->onHalControlGrant();
 
   if (mPosMngr->getState() == MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD) {
     mPosMngr->processMposEvent(MPOS_STATE_SEND_PROFILE_DESELECT_CONFIG_CMD);

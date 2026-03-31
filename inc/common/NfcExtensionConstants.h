@@ -1,6 +1,6 @@
 /**
  *
- *  Copyright 2024-2025 NXP
+ *  Copyright 2024-2026 NXP
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -37,11 +37,11 @@
 constexpr uint8_t UN_SUPPORTED_FEATURE = -1;
 
 /**
- * @brief returns SUPPPORTED_FEATURE code to framework, if HAL
+ * @brief returns SUPPORTED_FEATURE code to framework, if HAL
  *        supports the vendor specific message
  *
  */
-constexpr uint8_t SUPPPORTED_FEATURE = 0;
+constexpr uint8_t SUPPORTED_FEATURE = 0;
 
 /**
  * @brief returns ERROR code to framework, if HAL
@@ -69,6 +69,8 @@ constexpr uint8_t EXT_NFC_STATUS_INDEX = 0x03;
 constexpr uint8_t EXT_NFC_STATUS_OK = 0x00;
 constexpr uint8_t EXT_NFC_STATUS_SEMANTIC_ERROR = 0x06;
 
+constexpr uint8_t NCI_MT_DATA_UNCHAINED = 0x00;
+constexpr uint8_t NCI_MT_DATA_CHAINED = 0x10;
 constexpr uint8_t NCI_MT_CMD = 0x20;
 constexpr uint8_t NCI_MT_RSP = 0x40;
 constexpr uint8_t NCI_MT_NTF = 0x60;
@@ -98,6 +100,9 @@ constexpr uint8_t SUB_GID_OID_RSP_STATUS_INDEX = 0x04;
 
 constexpr uint8_t NCI_GID_INDEX = 0;
 constexpr uint8_t NCI_OID_INDEX = 1;
+constexpr uint8_t NCI_MSG_LEN_INDEX = 2;
+constexpr uint8_t NCI_MSG_INDEX_FOR_FEATURE = 3;
+constexpr uint8_t NCI_MSG_INDEX_FEATURE_VALUE = 4;
 constexpr uint8_t EXT_NCI_GID_MASK = 0x0F;
 constexpr uint8_t EXT_NCI_OID_MASK = 0xFF;
 
@@ -112,6 +117,7 @@ constexpr uint8_t NCI_OEM_PROP_OID_VAL = 0x3E;
 constexpr uint8_t QTAG_FEATURE_SUB_GID = 0x30;
 constexpr uint8_t MPOS_READER_SET_DMODE_SUB_GIDOID_VAL = 0xAE;
 constexpr uint8_t MPOS_READER_MODE_NTF_SUB_GIDOID_VAL = 0xA0;
+constexpr uint8_t NCI_ROW_MAINLINE_OID = 0x70;
 constexpr uint8_t TRANSIT_SUB_GIDOID = 0x71;
 constexpr uint8_t RF_REGISTER_SUB_GIDOID = 0x72;
 constexpr uint8_t FW_VERSION_SUB_GIDOID = 0x6F;
@@ -132,6 +138,8 @@ constexpr uint8_t NCI_OID_TYPE_INDEX = 1;
 constexpr uint8_t NCI_SHIFT_BY_4 = 4;
 constexpr uint8_t NCI_HEADER_LEN = 0x03;
 constexpr uint8_t NCI_SHIFT_BY_8 = 8;
+constexpr uint8_t NCI_MSG_TYPE_CMD = 0x01;
+constexpr uint8_t NCI_MSG_TYPE_DATA = 0x00;
 
 // TODO//
 constexpr uint8_t NCI_CORE_RESET_NTF_GID_VAL = 0x60;
@@ -140,8 +148,8 @@ constexpr uint8_t NCI_CORE_SET_CFG_CMD_GID_VAL = 0x20;
 constexpr uint8_t NCI_CORE_SET_CFG_RSP_GID_VAL = 0x40;
 constexpr uint8_t NCI_CORE_SET_CFG_OID_VAL = 0x02;
 constexpr uint8_t NCI_TEST_RF_SPC_NTF_OID_VAL = 0x3D;
-constexpr uint8_t DEAFULT_NXP_SYS_CLK_FREQ_SEL_VALUE = 2; /*CLK_FREQ_19_2MHZ*/
-constexpr uint8_t DEAFULT_NXP_SYS_CLK_SRC_SEL = 2;
+constexpr uint8_t DEFAULT_NXP_SYS_CLK_FREQ_SEL_VALUE = 2; /*CLK_FREQ_19_2MHZ*/
+constexpr uint8_t DEFAULT_NXP_SYS_CLK_SRC_SEL = 2;
 
 constexpr uint8_t DISABLE_LOG = 0x00;
 constexpr uint8_t ENABLE_LOG = 0x01;
@@ -168,6 +176,7 @@ constexpr uint16_t NCI_EE_PWR_LINK_RSP_GID_OID = 0x4203;
 constexpr uint16_t NCI_PROP_SYSTEM_GENERIC_INFO_NTF_GID_OID =
     ((NCI_PROP_NTF_VAL << 8) | NCI_PROP_NTF_SYSTEM_GENERIC_INFO_OID);
 constexpr uint16_t NCI_RF_PLL_UNLOCK_NTF_GID_OID = 0x6121;
+constexpr uint16_t NCI_RF_DISC_NTF_GID_OID = 0x6103;
 
 constexpr uint16_t NCI_FW_MAJOR_VER_INDEX = 0x0A;
 constexpr uint16_t NCI_FW_MINOR_VER_INDEX = 0x0B;
@@ -180,12 +189,17 @@ constexpr uint8_t NCI_EE_MODE_SET_OID = 0x01;
 constexpr uint8_t NCI_EE_STATUS_OID = 0x02;
 constexpr uint8_t NCI_POWER_LINK_OID = 0x03;
 constexpr uint8_t NCI_RF_DISCOVERY_OID = 0x03;
+constexpr uint8_t NCI_RF_DISCOVERY_TYPE_IDLE = 0x00;
+constexpr uint8_t NCI_RF_INTF_ACT_OID = 0x05;
 constexpr uint8_t NCI_RF_DEACTIVATE_OID = 0x06;
 constexpr uint8_t NCI_CORE_GENERIC_ERROR_OID = 0x07;
 constexpr uint8_t NCI_EE_ACTION_OID = 0x09;
 constexpr uint8_t NCI_CORE_SET_POWER_SUB_STATE_OID = 0x09;
 /* Core generic error for TAG collision detected */
 constexpr uint8_t NCI_TAG_COLLISION_DETECTED = 0xE4;
+
+constexpr uint8_t NCI_RF_DISC_NTF_PROTOCOL_INDEX = 4;
+constexpr uint8_t NCI_RF_ID_INDEX = 3;
 
 constexpr uint8_t NCI_ROUTE_HOST = 0x00;
 constexpr uint8_t NCI_ROUTE_ESE_ID = 0xC0;
@@ -204,6 +218,7 @@ constexpr uint8_t NCI_NFCEE_STS_PMUVCC_OFF = 0x81;
 constexpr uint8_t NCI_NFCEE_STS_PROP_UNRECOVERABLE_ERROR = 0x90;
 constexpr uint8_t NCI_NFCEE_TRANSMISSION_ERROR = 0xC1;
 constexpr uint8_t NCI_STATUS_PMU_TXLDO_OVERCURRENT = 0xE3;
+constexpr uint8_t NCI_STATUS_GPADC_ERROR = 0xE7;
 /**
  * @brief Indexes to access different info from RF_NFCEE_ACTION_NTF.
  */
@@ -246,7 +261,7 @@ constexpr uint8_t NCI_CORE_SET_CONF_CON_DISCOVERY_PARAM = 0x02;
  * @brief Defines System generic info values in TLV
  *
  */
-enum class NfcCorePropRfMgmtSysGenInfoValues {
+enum class NfcCorePropRfMgmtSysGenInfoValues : uint8_t {
   /**
    * @brief System generic info value No Tag found
    */
@@ -260,7 +275,7 @@ enum class NfcCorePropRfMgmtSysGenInfoValues {
  * @brief Defines System generic info tags in TLV
  *
  */
-enum class NfcCorePropRFMgmtSysGenInfoTags {
+enum class NfcCorePropRFMgmtSysGenInfoTags : uint8_t {
   /**
    * @brief System generic info Tag presence check
    */
@@ -279,7 +294,7 @@ enum class NfcCorePropRFMgmtSysGenInfoTags {
  * @brief Defines the state of the Handler
  *
  */
-enum class HandlerState {
+enum class HandlerState : uint8_t {
   /**
    * @brief indicates state has been started
    */
@@ -294,7 +309,7 @@ enum class HandlerState {
  * @brief Defines the state of Nfc HAL module
  *
  */
-enum class NfcHalState {
+enum class NfcHalState : uint8_t {
   /**
    * @brief indicates Nfc HAL is closed
    */
@@ -313,7 +328,7 @@ enum class NfcHalState {
  * @brief Defines the Nfc Rf State
  *
  */
-enum class NfcRfState {
+enum class NfcRfState : uint8_t {
   /**
    * @brief indicates RF state is in Idle mode
    */
@@ -351,6 +366,6 @@ enum class NfcRfState {
  * @brief Defines the RfDeactivate type
  *
  */
-enum class RfDeactivateType { IDLE, SLEEP, SLEEP_AF, DISCOVER };
+enum class RfDeactivateType : uint8_t { IDLE, SLEEP, SLEEP_AF, DISCOVER };
 /** @}*/
 #endif // NFC_EXTENSION_CONSTANTS_H

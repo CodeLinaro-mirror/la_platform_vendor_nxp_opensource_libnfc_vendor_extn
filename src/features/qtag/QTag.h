@@ -50,7 +50,7 @@ public:
    * @param rfIntfNtf
    * @return true or false
    */
-  bool isQTagRfIntfNtf(vector<uint8_t> rfIntfNtf);
+  bool isQTagRfIntfNtf(std::vector<uint8_t> rfIntfNtf);
 
   /**
    * @brief if RF_INTF_ACTIVATED_NTF includes proprietary RF technology,
@@ -60,7 +60,7 @@ public:
    * RF_INTF_ACTIVATED_NTF and handled by extension library otherwise
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
-  NFCSTATUS processIntActivatedNtf(vector<uint8_t> rfIntfNtf);
+  NFCSTATUS processIntActivatedNtf(std::vector<uint8_t> rfIntfNtf);
 
   /**
    * @brief if mIsQTagEnabled is true then includes proprietary RF polling
@@ -70,7 +70,7 @@ public:
    * and handled by extension library otherwise
    * NFCSTATUS_EXTN_FEATURE_FAILURE.
    */
-  NFCSTATUS processRfDiscCmd(vector<uint8_t> &rfDiscCmd);
+  NFCSTATUS processRfDiscCmd(std::vector<uint8_t> &rfDiscCmd);
 
   /**
    * @brief Checking if Listen tech is present in RF_DISC_CMD. disabling QPoll
@@ -79,7 +79,7 @@ public:
    * @return true if listen tech is not present.
    * @return false if listen tech is present.
    */
-  bool checkDiscCmd(vector<uint8_t> rfDiscCmd);
+  bool checkDiscCmd(std::vector<uint8_t> rfDiscCmd);
 
   /**
    * @brief Checks for observemode flag in discovery command.
@@ -87,7 +87,7 @@ public:
    * @return true if observe mode flag present in discovery command.
    * @return false if observe mode flag not present.
    */
-  bool isObserveModeEnabled(vector<uint8_t> rfDiscCmd);
+  bool isObserveModeEnabled(std::vector<uint8_t> rfDiscCmd);
 
   /**
    * @brief Releases all the resources
@@ -96,16 +96,16 @@ public:
    */
   static inline void finalize() {
     if (instance != nullptr) {
-      delete (instance);
-      instance = nullptr;
+      instance.reset();
     }
   }
 
 private:
-  static QTag *instance;
+  static std::unique_ptr<QTag> instance;
 
   QTag();
   ~QTag();
+  friend struct std::default_delete<QTag>;
   uint8_t mIsQTagEnabled;
 };
 

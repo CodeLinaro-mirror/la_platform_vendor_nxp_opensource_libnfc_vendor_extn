@@ -114,7 +114,7 @@ PalThreadCondVar::~PalThreadCondVar() { pthread_cond_destroy(&mCondVar); }
 **
 *******************************************************************************/
 void PalThreadCondVar::timedWait(struct timespec *time) {
-  pthread_cond_timedwait(&mCondVar, *this, time);
+  pthread_cond_timedwait(&mCondVar, static_cast<pthread_mutex_t*>(*this), time);
 }
 
 /*******************************************************************************
@@ -130,7 +130,7 @@ void PalThreadCondVar::timedWait(uint8_t sec) {
   struct timespec timeout_spec;
   clock_gettime(CLOCK_MONOTONIC, &timeout_spec);
   timeout_spec.tv_sec += sec;
-  pthread_cond_timedwait(&mCondVar, *this, &timeout_spec);
+  pthread_cond_timedwait(&mCondVar, static_cast<pthread_mutex_t*>(*this), &timeout_spec);
 }
 
 /*******************************************************************************
@@ -143,7 +143,7 @@ void PalThreadCondVar::timedWait(uint8_t sec) {
 **
 *******************************************************************************/
 void PalThreadCondVar::signal() {
-  PalAutoThreadMutex a(*this);
+  const PalAutoThreadMutex a(*this);
   pthread_cond_signal(&mCondVar);
 }
 

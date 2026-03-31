@@ -22,6 +22,8 @@
 #include <cutils/properties.h>
 #include <string>
 
+using std::string;
+
 tNFC_chipType chipType = DEFAULT_CHIP_TYPE;
 string product[15] = {"UNKNOWN", "PN547C2", "PN65T", "PN548C2", "PN66T",
                              "PN551",   "PN67T",   "PN553", "PN80T",   "PN557",
@@ -74,7 +76,7 @@ static tNFC_chipType determineChipType(uint8_t *msg,
   return chip_type;
 }
 
-void PlatformBase::palMemcpy(void *pDest, size_t destSize, const void *pSrc,
+void PlatformBase::palMemCpy(void *pDest, size_t destSize, const void *pSrc,
                              size_t srcSize) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter srcSize:%zu, destSize:%zu",
                  __func__, srcSize, destSize);
@@ -86,7 +88,7 @@ void PlatformBase::palMemcpy(void *pDest, size_t destSize, const void *pSrc,
   memcpy(pDest, pSrc, srcSize);
 }
 
-int PlatformBase::palMemcmp(const void *pSrc1, const void *pSrc2,
+int PlatformBase::palMemCmp(const void *pSrc1, const void *pSrc2,
                             size_t dataSize) {
   return memcmp(pSrc1, pSrc2, dataSize);
 }
@@ -99,7 +101,10 @@ void PlatformBase::palThreadJoin(pthread_t tid) {
     return;
   }
 
-  pthread_join(tid, nullptr);
+  if (pthread_join(tid, nullptr) != 0) {
+    NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s:pthread_join failed",
+                   __func__);
+  }
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s:exit", __func__);
   return;
 }
@@ -108,7 +113,7 @@ bool PlatformBase::palRunInThread(void *func(void *), pthread_t *tid) {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s:enter", __func__);
   pthread_attr_t sPThreadAttr;
   pthread_attr_init(&sPThreadAttr);
-  int creation_result =
+  const int creation_result =
       pthread_create(tid, &sPThreadAttr, threadStartRoutine,
                      reinterpret_cast<void *>(func));
   if (creation_result >= 0) {

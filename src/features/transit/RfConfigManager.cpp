@@ -18,10 +18,15 @@
 
 #include "RfConfigManager.h"
 #include <android-base/parseint.h>
+#include <android-base/strings.h>
 #include <phNxpLog.h>
+#include <sstream>
 
+using std::stringstream;
+using std::vector;
+using std::string;
 using namespace ::android::base;
-RfConfigManager *RfConfigManager::instance = nullptr;
+std::unique_ptr<RfConfigManager> RfConfigManager::instance = nullptr;
 
 RfConfigManager::RfConfigManager() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter", __func__);
@@ -32,10 +37,10 @@ RfConfigManager::~RfConfigManager() {
 }
 
 RfConfigManager *RfConfigManager::getInstance() {
-  if (instance == nullptr) {
-    instance = new RfConfigManager();
+  if (!instance) {
+    instance = std::unique_ptr<RfConfigManager>(new RfConfigManager());
   }
-  return instance;
+  return instance.get();
 }
 
 NFCSTATUS RfConfigManager::processRsp(vector<uint8_t> rfConfigRsp) {
@@ -67,7 +72,6 @@ NFCSTATUS RfConfigManager::processRsp(vector<uint8_t> rfConfigRsp) {
 uint8_t RfConfigManager::sendNciCmd(vector<uint8_t> rfConfigCmd) {
   NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "RfConfigManager::%s Enter ",
                  __func__);
-  uint8_t status = 0xFF;
   mCmdBuffer.clear();
   mCmdBuffer.assign(rfConfigCmd.begin(), rfConfigCmd.end());
   mRspBuffer.clear();
@@ -75,13 +79,13 @@ uint8_t RfConfigManager::sendNciCmd(vector<uint8_t> rfConfigCmd) {
                                            rfConfigCmd.size());
   mCmdRspCv.timedWait(NCI_CMD_TIMEOUT_IN_SEC);
   mCmdRspCv.unlock();
-  if (mRspBuffer.size() < MIN_PCK_MSG_LEN)
+  if (mRspBuffer.size() <= MIN_PCK_MSG_LEN)
     return DEFAULT_RESP;
   return mRspBuffer.at(EXT_NFC_STATUS_INDEX);
 }
 
 bool RfConfigManager::isRFConfigUpdateRequired(
-    unsigned newValue, vector<uint8_t> &propCmdresData) {
+    unsigned newValue, vector<uint8_t> &propCmdResData) {
   vector<uint8_t> propRfGetConfigCmd{0x2F, 0x14, 0x02, 0x62, 0x32};
   uint8_t getPropRfCount = 0;
   uint8_t index = 10; // Index for RF register 6232
@@ -92,10 +96,10 @@ bool RfConfigManager::isRFConfigUpdateRequired(
       return true;
 
     // Mapping Prop command response to NCI command response.
-    propCmdresData[index] = (uint8_t)(newValue & BYTE0_SHIFT_MASK);
-    propCmdresData[index + 1] = mRspBuffer[RF_CM_TX_UNDERSHOOT_INDEX + 1];
-    propCmdresData[index + 2] = mRspBuffer[RF_CM_TX_UNDERSHOOT_INDEX + 2];
-    propCmdresData[index + 3] = mRspBuffer[RF_CM_TX_UNDERSHOOT_INDEX + 3];
+    propCmdResData[index] = static_cast<uint8_t>(newValue & BYTE0_SHIFT_MASK);
+    propCmdResData[index + 1] = mRspBuffer[RF_CM_TX_UNDERSHOOT_INDEX + 1];
+    propCmdResData[index + 2] = mRspBuffer[RF_CM_TX_UNDERSHOOT_INDEX + 2];
+    propCmdResData[index + 3] = mRspBuffer[RF_CM_TX_UNDERSHOOT_INDEX + 3];
 
     getPropRfCount++;
     if (getPropRfCount == 1) {
@@ -127,9 +131,15 @@ bool RfConfigManager::updateRfSetConfig(vector<uint8_t> &setConfCmd,
   if (setConfCmd.size() >= 0xFF) {
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "RfConfigManager::%s : set rf command", __func__);
-    vector<uint8_t> setConfCmdVect(
-        setConfCmd.begin(),
-        setConfCmd.begin() + (setConfCmd.size() - res_data_packet_len));
+    if (setConfCmd.size() < res_data_packet_len) {
+      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
+                     "RfConfigManager::%s : Invalid command", __func__);
+      return false;
+    }
+    vector<uint8_t> setConfCmdVect;
+    setConfCmdVect.assign(setConfCmd.begin(),
+                          setConfCmd.begin() +
+                              (setConfCmd.size() - res_data_packet_len));
     if (!sendCommandAndValidateResponse(setConfCmdVect))
       return false;
     // Clear setConf Data expect the last command response.
@@ -163,9 +173,9 @@ bool RfConfigManager::isUpdateThreshold(uint8_t index, unsigned &new_value,
                  "RfConfigManager::%s : read_value = %02x Value: %02x",
                  __func__, read_value, new_value);
   if (read_value != new_value) {
-    lpdet_cmd_response[index] = (uint8_t)(new_value & BYTE0_SHIFT_MASK);
+    lpdet_cmd_response[index] = static_cast<uint8_t>(new_value & BYTE0_SHIFT_MASK);
     lpdet_cmd_response[index + 1] =
-        (uint8_t)((new_value & BYTE1_SHIFT_MASK) >> 8);
+        static_cast<uint8_t>((new_value & BYTE1_SHIFT_MASK) >> 8);
     isThresholdUpdateRequired = true;
   }
   return isThresholdUpdateRequired;
@@ -176,7 +186,8 @@ bool RfConfigManager::sendCommandAndValidateResponse(
   if (EXT_NFC_STATUS_OK == sendNciCmd(cmd_get_rfconfval))
     return true;
 
-  if (GET_RES_STATUS_CHECK(mRspBuffer.size(), mRspBuffer.data())) {
+  if ((mRspBuffer.size() <= MIN_PCK_MSG_LEN) ||
+      (GET_RES_STATUS_CHECK(mRspBuffer.size(), mRspBuffer.data()))) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "RfConfigManager::%s :  Get/Set config failed", __func__);
     return false;
@@ -184,18 +195,17 @@ bool RfConfigManager::sendCommandAndValidateResponse(
   return false;
 }
 
-bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
+bool RfConfigManager::checkUpdateRfRegisterConfig(
+    vector<uint8_t> rfConfigPayload) {
   NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "RfConfigManager::%s Enter ",
                  __func__);
-
-  vector<uint8_t> rfConfigPayload(rfConfigCmd.begin() + 5, rfConfigCmd.end());
-
   if (rfConfigPayload.size() == 0) {
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
                    "RfConfigManager::%s :  RF register config is invalid",
                    __func__);
     return false;
   }
+  std::string config(rfConfigPayload.begin(), rfConfigPayload.end());
 
   vector<uint8_t> cmd_get_rfconfval{0x20, 0x03, 0x03, 0x01, 0xA0, 0x85};
   vector<uint8_t> cmd_response{};
@@ -210,6 +220,9 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
   bool is_lpdet_threshold_required = false;
   uint8_t index_to_value = 0;
   uint8_t update_mode = BITWISE;
+  uint8_t configKey = 0;
+  stringstream key_value_pairs(config);
+  string single_key_value;
   unsigned b_position = 0;
   unsigned new_value = 0;
   unsigned read_value = 0;
@@ -231,7 +244,7 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
   cmd_response.insert(
       cmd_response.end(), &mRspBuffer[0],
       (&mRspBuffer[0] + (mRspBuffer[NCI_PACKET_LEN_INDEX] + NCI_HEADER_LEN)));
-  rf_reg_A085_value = (unsigned)((cmd_response[REG_A085_DATA_INDEX + 3] << 24) |
+  rf_reg_A085_value = static_cast<unsigned>((cmd_response[REG_A085_DATA_INDEX + 3] << 24) |
                                  (cmd_response[REG_A085_DATA_INDEX + 2] << 16) |
                                  (cmd_response[REG_A085_DATA_INDEX + 1] << 8) |
                                  (cmd_response[REG_A085_DATA_INDEX]));
@@ -245,33 +258,23 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
       lpdet_cmd_response.end(), &mRspBuffer[0],
       (&mRspBuffer[0] + (mRspBuffer[NCI_PACKET_LEN_INDEX] + NCI_HEADER_LEN)));
 
-  size_t cnt = 0;
-  while (cnt < rfConfigPayload.size()) {
-    uint8_t configKey = rfConfigPayload[cnt];
-    if (!((cnt + 1) < rfConfigPayload.size())) {
-      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
-                     "RfConfigManager::%s : Invalid input payload", __func__);
-      return false;
-    }
-    uint8_t configLen = rfConfigPayload[cnt + 1];
-    if (!((cnt + configLen + 1) < rfConfigPayload.size())) {
-      NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
-                     "RfConfigManager::%s : Invalid input payload", __func__);
-      return false;
-    }
-    uint8_t configValStart = cnt + 2;
-    uint8_t configValEnd = configValStart + configLen;
-    if (configLen == 2) {
-      new_value = (rfConfigPayload[configValStart] << 8) |
-                  rfConfigPayload[configValStart + 1];
-    } else {
-      new_value = rfConfigPayload[configValStart];
-    }
-    cnt = configValEnd;
+  while (getline(key_value_pairs, single_key_value)) {
+    auto search = single_key_value.find('=');
+    if (search == string::npos)
+      continue;
+
+    string key(Trim(single_key_value.substr(0, search)));
+    string value(Trim(single_key_value.substr(search + 1, string::npos)));
+    ParseUint(value.c_str(), &new_value);
     update_mode = BITWISE;
     NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN,
-                   "RfConfigManager::%s : configKey:%d ConfigVal:%02x",
-                   __func__, configKey, new_value);
+                   "RfConfigManager::%s: Update Key = %s Value: %02x", __func__,
+                   key.c_str(), new_value);
+    auto it = tokenMap.find(key);
+    if (it != tokenMap.end()) {
+      configKey = it->second;
+    } else
+      configKey = UPDATE_UNKNOWN;
 
     switch (configKey) {
     case UPDATE_DLMA_ID_TX_ENTRY:
@@ -321,7 +324,7 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
       auto itReg = rfRegA085Map.find(configKey);
       if (itReg == rfRegA085Map.end())
         continue;
-      b_position = (unsigned)(0x01 << itReg->second);
+      b_position = static_cast<unsigned>(0x01 << itReg->second);
       if ((rf_reg_A085_value & b_position) !=
           ((new_value & 0x01) << itReg->second)) {
         rf_reg_A085_value ^= (1 << itReg->second);
@@ -346,7 +349,6 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
     if (index_to_value) {
       if (!sendCommandAndValidateResponse(cmd_get_rfconfval))
         return false;
-      read_value = 0;
       read_value = mRspBuffer[index_to_value];
       if (update_mode == BYTEWISE)
         read_value |= (mRspBuffer[index_to_value + 1] << 8);
@@ -354,10 +356,10 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
         index_to_value = 0;
         continue;
       }
-      mRspBuffer[index_to_value] = (uint8_t)(new_value & BYTE0_SHIFT_MASK);
+      mRspBuffer[index_to_value] = static_cast<uint8_t>(new_value & BYTE0_SHIFT_MASK);
       if (update_mode == BYTEWISE) {
         mRspBuffer[index_to_value + 1] =
-            (uint8_t)((new_value & BYTE1_SHIFT_MASK) >> 8);
+            static_cast<uint8_t>((new_value & BYTE1_SHIFT_MASK) >> 8);
       }
 
       // Updating the get config command response to vector.
@@ -380,13 +382,13 @@ bool RfConfigManager::checkUpdateRfRegisterConfig(vector<uint8_t> rfConfigCmd) {
   if (is_feature_update_required) {
     // Updating the A085 response to set config command.
     cmd_response[REG_A085_DATA_INDEX + 3] =
-        (uint8_t)((rf_reg_A085_value & BYTE3_SHIFT_MASK) >> 24);
+        static_cast<uint8_t>((rf_reg_A085_value & BYTE3_SHIFT_MASK) >> 24);
     cmd_response[REG_A085_DATA_INDEX + 2] =
-        (uint8_t)((rf_reg_A085_value & BYTE2_SHIFT_MASK) >> 16);
+        static_cast<uint8_t>((rf_reg_A085_value & BYTE2_SHIFT_MASK) >> 16);
     cmd_response[REG_A085_DATA_INDEX + 1] =
-        (uint8_t)((rf_reg_A085_value & BYTE1_SHIFT_MASK) >> 8);
+        static_cast<uint8_t>((rf_reg_A085_value & BYTE1_SHIFT_MASK) >> 8);
     cmd_response[REG_A085_DATA_INDEX] =
-        (uint8_t)(rf_reg_A085_value & BYTE0_SHIFT_MASK);
+        static_cast<uint8_t>(rf_reg_A085_value & BYTE0_SHIFT_MASK);
     if (!updateRfSetConfig(cmd_set_rfconfval, cmd_response))
       return false;
   }

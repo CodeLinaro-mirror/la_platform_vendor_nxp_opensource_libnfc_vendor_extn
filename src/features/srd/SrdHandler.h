@@ -76,7 +76,7 @@ public:
    * @brief handles the control granted callback, if concrete
    *        handler does not handle it
    * \note This function should be light weight and shall not
-   * take much time to execute othewise all other processing
+   * take much time to execute otherwise all other processing
    * will be blocked.
    * @return returns void
    *

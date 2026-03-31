@@ -41,7 +41,7 @@ void SrdHandler::onFeatureStart() {
 
 void SrdHandler::onFeatureEnd() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "SrdHandler::%s Enter", __func__);
-  NfcExtensionWriter::getInstance()->releaseHALcontrol();
+  NfcExtensionWriter::getInstance()->releaseHalControl();
 }
 
 NFCSTATUS SrdHandler::handleVendorNciMessage(uint16_t dataLen,
@@ -51,7 +51,6 @@ NFCSTATUS SrdHandler::handleVendorNciMessage(uint16_t dataLen,
   uint8_t resp[] = {NCI_PROP_RSP_VAL, NCI_ROW_PROP_OID_VAL, PAYLOAD_TWO_LEN,
                     SRD_INIT_MODE, RESPONSE_STATUS_OK};
   HandlerType currentHandleType;
-  NFCSTATUS status = NFCSTATUS_EXTN_FEATURE_FAILURE;
 
   if (pData[SUB_GID_OID_INDEX] == SRD_INIT_MODE) {
     NXPLOG_EXTNS_I(NXPLOG_ITEM_NXP_GEN_EXTN, "SRD Init");
@@ -92,7 +91,6 @@ NFCSTATUS SrdHandler::handleVendorNciRspNtf(uint16_t dataLen, uint8_t *pData) {
   // Convert the raw pointer to a vector
   std::vector<uint8_t> pDataVec(pData, pData + dataLen);
 
-  NfcExtensionWriter::getInstance()->stopWriteRspTimer(pData, dataLen);
   return mSrdMngr->processSrdNciRspNtf(pDataVec);
 }
 
@@ -104,7 +102,7 @@ void SrdHandler::onWriteComplete(uint8_t status) {
 
 void SrdHandler::onWriteRspTimeout() {
   NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN, "%s Enter ", __func__);
-  HandlerType currentHandleType =
+  const HandlerType currentHandleType =
       NfcExtensionController::getInstance()->getEventHandlerType();
   if (currentHandleType == HandlerType::SRD) {
     mSrdMngr->stopSrd();

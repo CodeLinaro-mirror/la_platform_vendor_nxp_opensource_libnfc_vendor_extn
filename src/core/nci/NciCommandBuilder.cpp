@@ -17,9 +17,10 @@
  **/
 #include "NciCommandBuilder.h"
 #include <phNxpLog.h>
+#include <memory>
 
-//struct NciDiscoverMaps;
-NciCommandBuilder *NciCommandBuilder::sNciCommandBuilder;
+std::unique_ptr<NciCommandBuilder> NciCommandBuilder::sNciCommandBuilder =
+    nullptr;
 
 NciCommandBuilder::NciCommandBuilder() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "%s: enter", __func__);
@@ -30,10 +31,11 @@ NciCommandBuilder::~NciCommandBuilder() {
 }
 
 NciCommandBuilder *NciCommandBuilder::getInstance() {
-  if (sNciCommandBuilder == nullptr) {
-    sNciCommandBuilder = new NciCommandBuilder();
+  if (!sNciCommandBuilder) {
+    sNciCommandBuilder =
+        std::unique_ptr<NciCommandBuilder>(new NciCommandBuilder());
   }
-  return sNciCommandBuilder;
+  return sNciCommandBuilder.get();
 }
 
 /*uint8_t
