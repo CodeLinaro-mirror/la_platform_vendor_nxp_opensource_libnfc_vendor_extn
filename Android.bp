@@ -14,7 +14,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-soong_namespace {}
 
 cc_defaults {
     name: "extn_sys_defaults",
@@ -88,7 +87,7 @@ cc_defaults {
 }
 
 cc_library_shared {
-    name: "libnfc_vendor_extn_sys",
+    name: "libnqnfc_vendor_extn_sys",
     stem: "libnfc_vendor_extn_nxp",
     enabled: true,
     defaults: [
