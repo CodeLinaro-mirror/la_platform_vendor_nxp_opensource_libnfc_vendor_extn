@@ -41,7 +41,7 @@
 
 class ConfigValue {
  public:
-  enum Type : uint8_t { UNSIGNED, STRING, BYTES };
+  enum Type { UNSIGNED, STRING, BYTES };
 
   ConfigValue();
   explicit ConfigValue(std::string);

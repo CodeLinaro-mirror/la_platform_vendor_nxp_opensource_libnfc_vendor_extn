@@ -1,8 +1,8 @@
 ifeq ($(TARGET_FWK_SUPPORTS_FULL_VALUEADDS), true)
 TARGET_USES_QSSI_NQ_NFC := true
-NQ_SYSTEM_NFC += com.nxp.nfc
-NQ_SYSTEM_NFC += com.nxp.nfc.xml
-NQ_SYSTEM_NFC += libnfc_vendor_extn_sys
+NQ_SYSTEM_NFC += com.nxp.nqnfc
+NQ_SYSTEM_NFC += com.nxp.nqnfc.xml
+NQ_SYSTEM_NFC += libnqnfc_vendor_extn_sys
 
 ifeq ($(strip $(TARGET_USES_QSSI_NQ_NFC)),true)
 PRODUCT_COPY_FILES += \
