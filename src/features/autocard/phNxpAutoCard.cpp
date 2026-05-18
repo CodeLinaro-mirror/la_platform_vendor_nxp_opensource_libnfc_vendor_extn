@@ -51,7 +51,7 @@
 #define CREDITS_AVAILABLE(NciPkt) (NciPkt[CREDIT_NTF_CREDITS_IDX])
 #define INST_EVT_UNKNOWN 0x00
 
-AutoCard *AutoCard::sAutoCard = nullptr;
+std::unique_ptr<AutoCard> AutoCard::sAutoCard = nullptr;
 
 AutoCard::AutoCard() {
   NXPLOG_EXTNS_D(NXPLOG_ITEM_NXP_GEN_EXTN, "AutoCard::%s Enter ", __func__);
@@ -76,10 +76,10 @@ AutoCard::~AutoCard() {
 }
 
 AutoCard *AutoCard::getInstance() {
-  if (sAutoCard == nullptr) {
-    sAutoCard = new AutoCard();
+  if (!sAutoCard) {
+    sAutoCard = std::unique_ptr<AutoCard>(new AutoCard());
   }
-  return sAutoCard;
+  return sAutoCard.get();
 }
 
 NFCSTATUS AutoCard::phNxpNciHal_handleHciAutoCardRsp(uint8_t *rsp,
@@ -320,7 +320,7 @@ disable_pwr_link:
       powerLinkOnCmd.size(), powerLinkOnCmd.data(), &rsp_len, rsp);
   if (status != NFCSTATUS_SUCCESS)
     NXPLOG_EXTNS_E(NXPLOG_ITEM_NXP_GEN_EXTN,
-                   "%s Deactivate powr link failed.: %d", __func__, status);
+                   "%s Deactivate power link failed.: %d", __func__, status);
 
   if (!isPipeOpenCmdSent)
     return;
@@ -377,7 +377,7 @@ void AutoCard::phNxpNciHal_getAutoCardConfig() {
              mFwRsp[2];
 
   if ((PlatformAbstractionLayer::getInstance()->palGetChipType() == sn300u) &&
-      (mFwVer > DEFAULT_STR_PHONEOFF_SUPPORT_MIN_FW_VER)) {
+      (mFwVer >= DEFAULT_STR_PHONEOFF_SUPPORT_MIN_FW_VER)) {
     uint8_t strPhoneOff = 0x00;
     uint8_t strMaxNoOfEvents = STR_MAX_DEFAULT_VALUE;
     uint8_t strReaderSelectionTimeOut = STR_MAX_DEFAULT_VALUE;

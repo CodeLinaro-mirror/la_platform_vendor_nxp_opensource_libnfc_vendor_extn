@@ -22,7 +22,10 @@
 #include "NfcExtensionConstants.h"
 #include "phNfcTypes.h"
 #include <NxpVendorExtn.h>
+#include <PlatformExtension.h>
 #include <cstdint>
+#include <map>
+#include <string>
 /** \addtogroup NFC_EXTENSION_API_INTERFACE
  *  @brief  interface to perform the NXP NFC functionality.
  *  @{
