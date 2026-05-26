@@ -23,6 +23,7 @@
 #include "NfcExtensionConstants.h"
 #include <cstdint>
 #include <unordered_map>
+#include <memory>
 
 /** \addtogroup CONTROLLER_API_INTERFACE
  *  @brief  interface to controller to handle the event based on current state.

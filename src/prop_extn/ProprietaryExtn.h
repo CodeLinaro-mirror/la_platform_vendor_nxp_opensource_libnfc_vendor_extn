@@ -22,8 +22,10 @@
 #include <cstdint>
 #include <string>
 #include <phNfcStatus.h>
+#include <memory>
 class ProprietaryExtn {
 public:
+  ~ProprietaryExtn();
   ProprietaryExtn(const ProprietaryExtn &) = delete;
   ProprietaryExtn &operator=(const ProprietaryExtn &) = delete;
   /**
@@ -172,7 +174,6 @@ private:
    * @return None
    *
    */
-  ~ProprietaryExtn();
   typedef void (*fp_prop_extn_init_t)();
   typedef NFCSTATUS (*fp_prop_extn_snd_vnd_msg_t)(uint16_t, const uint8_t *);
   typedef NFCSTATUS (*fp_prop_extn_snd_vnd_rsp_ntf_t)(uint16_t,
@@ -204,6 +205,5 @@ private:
       nullptr;
   fp_prop_extn_process_extn_write_t fp_prop_extn_process_extn_write = nullptr;
   void* p_prop_extn_handle = nullptr;
-  friend struct std::default_delete<ProprietaryExtn>;
 };
 #endif // PROP_EXTENSION_H
